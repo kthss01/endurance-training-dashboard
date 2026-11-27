@@ -433,6 +433,42 @@
     $('#heatSummary').innerHTML = `${past.length}일 중 <b>${active.length}일</b> 운동했어요. 가장 자주 한 종목은 ${LABEL[topSp[0]]}(${topSp[1]}일)${streak > 1 ? `, 현재 ${streak}일 연속이에요.` : '이에요.'}`;
   }
 
+  /* ── 강도 분포 (Z1~Z5, 존별 분) ── */
+  function renderZones(st) {
+    const done = st.sessions.filter((s) => s.actualMin > 0);
+    const withZ = done.filter((s) => Array.isArray(s.w.zones));
+    const zsum = (ss) => ss.reduce((a, s) => a.map((v, i) => v + (s.w.zones[i] || 0)), [0, 0, 0, 0, 0]);
+    const bar = (z, label) => {
+      const t = sum(z);
+      if (!t) return '<div class="zbar"></div>';
+      return `<div class="zbar" role="img" aria-label="${label} 강도 분포: ${z.map((v, i) => `Z${i + 1} ${v}분`).join(', ')}">${z.map((v, i) => {
+        const p = (v / t) * 100;
+        return v ? `<i class="z${i + 1}" style="width:${p}%" title="Z${i + 1} · ${v}분 (${Math.round(p)}%)">${p >= 9 ? `${Math.round(p)}%` : ''}</i>` : '';
+      }).join('')}</div>`;
+    };
+    const all = zsum(withZ), total = sum(all);
+    const pct = (a) => (total ? Math.round((a / total) * 100) : 0);
+    const rows = SPORTS.map((sp) => {
+      const ss = withZ.filter((s) => s.w.sport === sp);
+      if (!ss.length) return '';
+      const z = zsum(ss);
+      return `<div class="zrow">${spIcon(sp)}${bar(z, LABEL[sp])}<span class="t tnum">${U.dur(sum(z))}</span></div>`;
+    }).join('');
+    const noZ = done.filter((s) => !Array.isArray(s.w.zones));
+    $('#zoneLegend').innerHTML = [1, 2, 3, 4, 5].map((i) => `<span><i class="z${i}"></i>Z${i}</span>`).join('');
+    $('#zoneBody').innerHTML = total ? `
+      <div class="zrow all">${bar(all, '이번 주 전체')}</div>
+      <div class="zscale"><span>쉬움</span><span>힘듦</span></div>
+      <div class="zsplit">
+        <div><span><i class="z2"></i>쉬움 Z1–2</span><strong class="tnum"><span class="count" data-to="${pct(all[0] + all[1])}">0</span>%</strong></div>
+        <div><span><i class="z3"></i>중간 Z3</span><strong class="tnum"><span class="count" data-to="${pct(all[2])}">0</span>%</strong></div>
+        <div><span><i class="z5"></i>강함 Z4–5</span><strong class="tnum"><span class="count" data-to="${pct(all[3] + all[4])}">0</span>%</strong></div>
+      </div>
+      ${rows}
+      <p class="znote">심박 존 기록이 있는 ${withZ.length}개 세션, ${U.dur(total)} 기준${noZ.length ? ` · 존 기록 없음: ${noZ.map((s) => esc(s.w.name)).join(', ')}` : ''}</p>`
+      : '<div class="empty">아직 심박 존 기록이 없어요.</div>';
+  }
+
   /* ── 수면 밴드 ── */
   function renderSleep(st) {
     const days = U.weekDates();
@@ -583,7 +619,7 @@
     $('#weekEyebrow').textContent = `WEEK ${S.week.isoWeek} · ${S.week.label} · KST`;
     $('#weekSub').textContent = state.V.sub;
     renderSidebar(state); renderRings(state); renderStats(state); renderWeek(state, filter);
-    renderTrend(state, true); renderHeat(state); renderSleep(state); renderFuel(state); renderReview(state); renderRaces(state);
+    renderTrend(state, true); renderHeat(state); renderZones(state); renderSleep(state); renderFuel(state); renderReview(state); renderRaces(state);
     if (mode === 'observe') { arm(false); return; }
     // 시점 전환: 새로 그린 요소가 처음 상태에서 다시 채워지도록 'in'을 뗐다가 붙인다
     document.querySelectorAll('.anim').forEach((c) => { c.classList.remove('in'); void c.offsetWidth; play(c, false); });

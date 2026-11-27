@@ -285,6 +285,26 @@ section.card { margin-bottom: 20px; }
 .sport-summary small:not(.u) { display: block; font-size: .72rem; color: var(--muted); white-space: nowrap; }
 .sport-summary strong { font-size: 1rem; white-space: nowrap; }
 
+/* ───────── 강도 분포 (Z1~Z5) ───────── */
+:root { --z1: #A8DCCB; --z2: #2FBF97; --z3: #F2C94C; --z4: #EE8A4D; --z5: #E5484D; }
+.detail { grid-template-columns: 1fr 1fr; }
+.z1 { background: var(--z1); } .z2 { background: var(--z2); } .z3 { background: var(--z3); } .z4 { background: var(--z4); } .z5 { background: var(--z5); }
+.zrow { display: grid; grid-template-columns: 30px 1fr 52px; gap: 10px; align-items: center; margin-top: 10px; }
+.zrow.all { grid-template-columns: 1fr; margin: 0 0 6px; }
+.zbar { display: flex; height: 18px; border-radius: 6px; overflow: hidden; background: var(--rest-soft); clip-path: inset(0 100% 0 0); transition: clip-path 1s var(--ease); }
+.zrow.all .zbar { height: 30px; border-radius: 9px; }
+.anim.in .zbar { clip-path: inset(0); }
+.zbar i { display: grid; place-items: center; font-style: normal; font-size: .64rem; font-weight: 700; color: #12302A; min-width: 0; overflow: hidden; }
+.zbar i.z5 { color: #fff; }
+.zrow .t { font-size: .76rem; color: var(--muted); text-align: right; white-space: nowrap; }
+.zscale { display: flex; justify-content: space-between; font-size: .66rem; color: var(--muted); }
+.zsplit { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 12px 0 2px; }
+.zsplit div { padding: 10px; border-radius: 12px; background: var(--bg); }
+.zsplit div > span { display: block; font-size: .72rem; color: var(--muted); }
+.zsplit strong { font-size: 1.25rem; letter-spacing: -.03em; }
+.zsplit i { display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 5px; }
+.znote { margin: 10px 0 0; font-size: .72rem; color: var(--muted); }
+
 /* ───────── 히트맵 ───────── */
 .heat-box { min-height: 180px; }
 .heat-box svg { display: block; margin: 0 auto; }
@@ -390,7 +410,7 @@ section.card { margin-bottom: 20px; }
   .week-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
 @media (max-width: 1120px) {
-  .hero, .trends, .recovery { grid-template-columns: 1fr; }
+  .hero, .trends, .recovery, .detail { grid-template-columns: 1fr; }
 }
 @media (max-width: 900px) {
   :root { --sidebar-w: 0px; }
