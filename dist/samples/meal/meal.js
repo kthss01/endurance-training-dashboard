@@ -67,6 +67,24 @@
 
   const sportChip = (sport) => `<span class="sport sport--${sport}">${esc(U.sportLabel[sport] || sport)}</span>`;
 
+  /* ---------- 12월 식사 계획(docs/DESIGN.md 12월 절) 표시 ---------- */
+  const PRESET = '아침 기본'; // 고구마 1개·달걀 2개·사과 1개
+  const isWeekend = (d) => d.day === '토' || d.day === '일';
+  // 평일 계획: 점심은 동료, 저녁은 월·수·금 집 / 화·목 수영장 전 외식(유력). 주말은 자유
+  const planFor = (d) => isWeekend(d) ? null
+    : { 아침: PRESET, 점심: '동료', 저녁: (d.day === '화' || d.day === '목') ? '외식(수영장 전)' : '집' };
+  const ICON_PATH = {
+    동료: '<circle cx="5.5" cy="5" r="2.3"/><circle cx="10.5" cy="5" r="2.3"/><path d="M1.5 13c0-2.5 1.8-4 4-4s4 1.5 4 4M8 9.3c.7-.2 1.5-.3 2.5-.3 2.2 0 4 1.5 4 4"/>',
+    집: '<path d="M2 7.5L8 2.5l6 5M3.8 6.2V13.5h8.4V6.2M6.6 13.5v-3.6h2.8v3.6"/>',
+    외식: '<path d="M4.5 1.8v12.4M2.6 1.8v3.6a1.9 1.9 0 0 0 3.8 0V1.8M11.5 14.2V1.8c-1.8.8-2.6 2.8-2.6 5.4h2.6"/>',
+    회사: '<path d="M3 14.2V2.2h7v12M10 6.2h3v8M1.8 14.2h12.4M5.2 4.8h2.6M5.2 7.6h2.6M5.2 10.4h2.6"/>'
+  };
+  const ctxIcon = (w) => ICON_PATH[w] ? `<svg class="ctx-svg" viewBox="0 0 16 16" aria-hidden="true">${ICON_PATH[w]}</svg>` : '';
+  const ctxTag = (w) => w ? `<span class="ctx ctx--${esc(w)}" title="식사 맥락: ${esc(w)}">${ctxIcon(w)}${esc(w)}</span>` : '';
+  const SWEET_POTATO = '<svg class="sp-svg" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 10.5C1.6 8.4 3.4 4.6 7 3.4s6.4.2 6.6 2.4c.2 2.6-2.6 5.6-6.2 6.6-1.9.5-3.4.1-4.4-1.9Z" fill="#B0577E"/><path d="M13.2 4.6l1.6-1.6" stroke="#5C8A3C" stroke-width="1.6" stroke-linecap="round"/></svg>';
+  const presetBadge = (row) => row && row.preset ? `<span class="preset" title="${esc(row.preset)}: 고구마 1개·달걀 2개·사과 1개">${SWEET_POTATO}${esc(row.preset)}</span>` : '';
+  const dayKind = (d) => isWeekend(d) ? '<span class="kind kind--free">주말 · 자유</span>' : '<span class="kind kind--plan">평일 · 계획</span>';
+
   const photoFrame = (row) => row && row.photo
     ? `<a class="photo has-photo" href="${esc(row.photo)}" target="_blank" rel="noopener" aria-label="사진 보기">${CAMERA}</a>`
     : `<span class="photo" aria-label="사진 없음" data-tip="사진 링크 없음">${CAMERA}</span>`;
@@ -144,7 +162,7 @@
         <div class="slot-body">
           <div class="slot-top"><span class="slot-name">${slot}</span>
             <span class="slot-time${row.time ? '' : ' unknown'}">${row.time || '시각 미확인'}</span>
-            ${chip(isRated(row) ? row.rating : 'none', ratingText(row))}</div>
+            ${chip(isRated(row) ? row.rating : 'none', ratingText(row))}${ctxTag(row.with)}${presetBadge(row)}</div>
           <p class="slot-food">${esc(row.food)}</p>
           ${extra}
         </div>
@@ -165,6 +183,11 @@
       <div>
         <p class="ds-title">${dayLabel(d)} 대표 표정 ${chip(avg.rating)}</p>
         <p class="ds-meta">평가 ${avg.n}건 평균${avg.avg != null ? ` ${avg.avg.toFixed(1)}점(5점 환산, 계산값)` : ''} · 기본 끼니 ${mainFilled}/3 · 사진 ${photos}/${rows.length}</p>
+        <p class="ds-plan">${dayKind(d)}${(() => {
+          const p = planFor(d);
+          if (!p) return '<span class="muted">계획 없음 · 실제 사진이나 메모로 기록</span>';
+          return `<span class="muted">${p.아침} · 점심 ${p.점심} · 저녁 ${p.저녁}</span>`;
+        })()}</p>
       </div>`;
 
     $('slots').innerHTML = SLOTS.map((slot) => {
@@ -187,9 +210,16 @@
   function dot(row, slot, d) {
     const s = row ? (isRated(row) ? row.rating : 'none') : 'none';
     const tip = row
-      ? `${dayLabel(d)} ${slot} ${row.time || '시각 미확인'} · ${row.food} · ${ratingText(row)}`
+      ? `${dayLabel(d)} ${slot} ${row.time || '시각 미확인'} · ${row.food}${row.with ? ` · ${row.with}` : ''}${row.preset ? ` · ${row.preset}` : ''} · ${ratingText(row)}`
       : `${dayLabel(d)} ${slot} · 기록 없음`;
-    return `<span class="dot dot--${s}${row ? '' : ' dot--empty'}" tabindex="0" data-tip="${esc(tip)}" aria-label="${esc(tip)}">${GLYPH[s]}</span>`;
+    return `<span class="dot dot--${s}${row ? '' : ' dot--empty'}" tabindex="0" data-tip="${esc(tip)}" aria-label="${esc(tip)}">${GLYPH[s]}${row && row.preset ? `<span class="dot-preset">${SWEET_POTATO}</span>` : ''}</span>`;
+  }
+
+  // '아침 기본' 지킨 횟수: 평일 계획 대비, 주말은 별도로 센다
+  function presetCount() {
+    const has = (d) => meals.some((m) => m.date === d.date && m.meal === '아침' && m.preset === PRESET);
+    const weekdays = days.filter((d) => !isWeekend(d));
+    return { kept: weekdays.filter(has).length, of: weekdays.length, weekend: days.filter((d) => isWeekend(d) && has(d)).length };
   }
 
   function renderWeek() {
@@ -202,11 +232,12 @@
         // 간식·보급은 선택 끼니라 비어 있으면 점을 찍지 않는다
         return `<div class="cell">${MAIN_SLOTS.includes(slot) ? dot(null, slot, d) : '<span class="dot-none" aria-hidden="true">·</span>'}</div>`;
       }).join('');
-      return `<div class="strip-col${d.date === selected ? ' is-selected' : ''}" data-date="${d.date}">
+      return `<div class="strip-col${d.date === selected ? ' is-selected' : ''}${isWeekend(d) ? ' is-weekend' : ''}" data-date="${d.date}">
           <button type="button" class="strip-head" data-date="${d.date}" aria-label="${dayLabel(d)} 평균 ${STATE_LABEL[avg.rating]}, 하루 카드로 보기">
             <span class="sh-day">${d.day}</span>
             <span class="buddy buddy--strip">${mealBuddySVG(avg.rating)}</span>
             <span class="sh-label">${avg.n ? STATE_LABEL[avg.rating] : '미기록'}</span>
+            <span class="sh-kind sh-kind--${isWeekend(d) ? 'free' : 'plan'}">${isWeekend(d) ? '자유' : '계획'}</span>
           </button>
           ${cells}
         </div>`;
@@ -216,11 +247,17 @@
 
     $('legend').innerHTML = [...RATINGS, 'none'].map((s) =>
       `<span class="lg"><span class="dot dot--${s}${s === 'none' ? ' dot--empty' : ''}" aria-hidden="true">${GLYPH[s]}</span>${STATE_LABEL[s]}</span>`).join('') +
-      '<span class="lg"><span class="dot-none" aria-hidden="true">·</span>간식·보급 없음</span>';
+      '<span class="lg"><span class="dot-none" aria-hidden="true">·</span>간식·보급 없음</span>' +
+      `<span class="lg">${SWEET_POTATO}${PRESET}</span><span class="lg"><span class="sh-kind sh-kind--free">자유</span>주말(계획 없음)</span>`;
 
     // 빈 기본 끼니 목록(사실 그대로)
     const empty = [];
     days.forEach((d) => MAIN_SLOTS.forEach((s) => { if (!meals.some((m) => m.date === d.date && m.meal === s)) empty.push(`${d.day} ${s}`); }));
+    const pc = presetCount();
+    $('presetBar').innerHTML = `<span class="preset preset--lg">${SWEET_POTATO}${PRESET}</span>
+      <span><strong>평일 ${pc.kept}/${pc.of}회</strong>${pc.weekend ? ` · 주말 ${pc.weekend}회` : ''}</span>
+      <span class="pc-dots" aria-hidden="true">${days.filter((d) => !isWeekend(d)).map((d) => `<span class="pc-dot${meals.some((m) => m.date === d.date && m.meal === '아침' && m.preset === PRESET) ? ' on' : ''}">${d.day}</span>`).join('')}</span>
+      <span class="muted small">고구마 1개 · 달걀 2개 · 사과 1개</span>`;
     $('weekSub').textContent = `${week.label} · 기록 ${meals.length}건 · 빈 기본 끼니 ${empty.length}칸${empty.length ? `(${empty.join(', ')})` : ''}`;
 
     // 표 보기

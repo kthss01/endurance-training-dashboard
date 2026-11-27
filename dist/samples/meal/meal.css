@@ -307,3 +307,30 @@ h3 { font-size: .92rem; letter-spacing: -.01em; margin-bottom: 10px; }
   .dot { width: 18px; height: 18px; font-size: .6rem; }
   .dist-row { grid-template-columns: 96px minmax(0, 1fr) 24px; font-size: .78rem; }
 }
+
+/* ---------- 12월 식사 계획: 아침 기본 프리셋 · 식사 맥락 · 평일/주말 ---------- */
+.sp-svg { width: 14px; height: 14px; flex: none; }
+.preset { display: inline-flex; align-items: center; gap: 3px; font-size: .7rem; font-weight: 700; color: #7A3558; background: #F6E6EE; border-radius: 99px; padding: 1px 8px 1px 4px; white-space: nowrap; }
+.preset--lg { font-size: .82rem; padding: 3px 10px 3px 6px; }
+.preset--lg .sp-svg { width: 18px; height: 18px; }
+.ctx { display: inline-flex; align-items: center; gap: 3px; font-size: .7rem; color: var(--muted); border: 1px solid var(--line); border-radius: 99px; padding: 0 7px 0 4px; white-space: nowrap; }
+.ctx-svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
+.ds-plan { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin-top: 4px; font-size: .78rem; }
+.kind { font-size: .7rem; font-weight: 700; border-radius: 6px; padding: 1px 7px; }
+.kind--plan { background: var(--mint-strong); color: #fff; }
+.kind--free { background: var(--surface); color: var(--muted); border: 1px dashed var(--rest); }
+.sh-kind { font-size: .6rem; font-weight: 700; border-radius: 5px; padding: 0 5px; line-height: 1.5; }
+.sh-kind--plan { background: var(--bg-deep); color: var(--mint-strong); }
+.sh-kind--free { border: 1px dashed var(--rest); color: var(--muted); }
+.strip-labels, .strip-col { grid-template-rows: 108px repeat(5, 30px); }
+.strip-col.is-weekend:not(.is-selected) { background: repeating-linear-gradient(135deg, transparent 0 6px, rgba(159, 179, 172, .12) 6px 9px); }
+.dot { position: relative; }
+.dot-preset { position: absolute; right: -7px; top: -7px; display: grid; }
+.dot-preset .sp-svg { width: 12px; height: 12px; }
+.preset-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 8px 12px; margin-bottom: 12px; border-radius: 12px; background: #FBF4F7; font-size: .84rem; }
+.pc-dots { display: inline-flex; gap: 3px; }
+.pc-dot { display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; font-size: .64rem; font-weight: 700; color: var(--muted); border: 1.5px dashed var(--unknown); }
+.pc-dot.on { background: #B0577E; color: #fff; border: 0; }
+@media (max-width: 480px) {
+  .strip-labels, .strip-col { grid-template-rows: 96px repeat(5, 28px); }
+}
