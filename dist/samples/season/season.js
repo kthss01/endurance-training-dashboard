@@ -251,11 +251,16 @@
       el('line', { x1: m.l, x2: W - m.r, y1: Y(h), y2: Y(h), stroke: '#D3E8E0' }, svg);
       text(svg, m.l - 6, Y(h) + 4, h ? `${h}h` : '0', { 'font-size': 10, fill: '#5F7A72', 'text-anchor': 'end' });
     });
-    // 월 라벨
+    // 월 라벨(좁은 화면에서는 겹치지 않게 간격 확인)
+    let lastLabelX = -Infinity;
     weeks.forEach((w, i) => {
       const mo = w.key.slice(5, 7);
       if (i === 0 || weeks[i - 1].key.slice(5, 7) !== mo) {
-        text(svg, m.l + band * i + 2, H - 6, mo === '01' ? `${w.key.slice(0, 4)}.1` : `${+mo}월`, { 'font-size': 10, fill: '#5F7A72' });
+        const x = m.l + band * i + 2;
+        const label = mo === '01' && W >= 600 ? `${w.key.slice(0, 4)}.1` : `${+mo}월`;
+        if (x - lastLabelX < label.length * 7 + 4) return;
+        text(svg, x, H - 6, label, { 'font-size': 10, fill: '#5F7A72' });
+        lastLabelX = x;
       }
     });
     // 계획 누적 영역(예시)
@@ -362,7 +367,7 @@
     document.getElementById('decWeeks').innerHTML = decWeeks.map((w, i) => {
       const prev = decWeeks[i - 1];
       const tag = w.start === BASE ? '이번 주' : prev && w.plan < prev.plan ? '회복 주' : `${i + 1}주차`;
-      return `<div class="dw ${w.start === BASE ? 'now' : ''}">${md(w.key)} · ${tag}<b>${fmtH(w.plan)}</b>
+      return `<div class="dw ${w.start === BASE ? 'now' : ''}" title="${md(w.key)} · ${tag} · ${fmtH(w.plan)}">${md(w.key)}<span class="dw-tag">${tag}</span><b>${w.plan}h</b>
         <div class="track"><i class="anim-x" style="width:${(w.plan / maxPlan * 100).toFixed(0)}%;--d:${(i * 0.06).toFixed(2)}s"></i></div></div>`;
     }).join('');
 
