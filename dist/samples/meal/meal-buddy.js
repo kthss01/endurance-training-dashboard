@@ -1,14 +1,40 @@
 /*
- * 민트밥(가칭) — 식단 캐릭터 인라인 SVG 컴포넌트
+ * 민트밥(가칭) — 식단 캐릭터 인라인 SVG 컴포넌트 (외부 라이브러리·이미지 없음)
  *
- * - 몸통(밥그릇 + 밥)은 공통이고, 상태(rating)에 따라 얼굴·팔·장식만 바꿔 끼운다.
- * - rating 값은 기록 쪽 데이터를 그대로 받는다. 이 파일은 표정을 그릴 뿐, 판정하지 않는다.
- * - 캐릭터는 "에너지 상태"만 표현한다. 체형·체중을 연상시키는 변형(배가 커짐 등)은 쓰지 않는다.
+ * ■ 원칙
+ *   - 몸통(밥그릇 + 밥)은 공통이고, 평가(rating)에 따라 얼굴·팔·장식만 바꿔 끼운다.
+ *   - rating은 기록 쪽 데이터를 그대로 받는다. 이 파일은 표정을 그릴 뿐 판정하지 않는다.
+ *   - 캐릭터는 "에너지 상태"만 표현한다. 체형·체중을 연상시키는 변형은 쓰지 않는다.
  *
- * 사용법:
- *   renderMealBuddy(el, 'great')                       // el 안에 SVG를 채운다
- *   renderMealBuddy(el, 'good', { props: ['gel'] })    // 보급: 젤을 든 모습
- *   mealBuddySVG('none', { label: '기록 없음' })       // 문자열로만 받기
+ * ■ 다른 화면에 넣는 법 (dist/samples/<화면>/index.html 기준)
+ *     <link rel="stylesheet" href="../shared/tokens.css">
+ *     <link rel="stylesheet" href="../meal/meal-buddy.css">
+ *     <script src="../meal/meal-buddy.js"></script>
+ *     <span class="my-buddy" style="display:block;width:48px;height:48px"></span>
+ *     <script>renderMealBuddy(document.querySelector('.my-buddy'), 'good');</script>
+ *   SVG는 감싸는 요소의 너비·높이를 100% 채우므로 크기는 바깥 요소에서 정한다(24~120px 권장).
+ *
+ * ■ API (전역 window.MealBuddy, renderMealBuddy는 window에도 있음)
+ *   renderMealBuddy(el, rating, opts?)  el 안을 캐릭터 SVG로 교체, el.dataset.rating에 정규화한 상태를 남긴다.
+ *                                       같은 el에 다시 부르면 표정만 바뀐 SVG로 바뀐다.
+ *   MealBuddy.mealBuddySVG(rating, opts?) SVG 문자열만 반환 (템플릿 문자열 안에 넣을 때)
+ *   MealBuddy.normalize(rating)           'great'|'good'|'okay'|'meh'|'bad'|'none'
+ *   MealBuddy.RATINGS, MealBuddy.STATE_LABEL  상태 목록과 한글 라벨(아주 좋음 … 미기록)
+ *
+ *   rating  'great' 아주 좋음 · 'good' 좋음 · 'okay' 보통 · 'meh' 아쉬움 · 'bad' 나쁨
+ *           그 밖의 값(undefined·null·오타)은 모두 'none' = 미기록 표정(나쁨과 다르게 반투명 + 물음표).
+ *   opts.props  ['gel'] | ['bottle'] | ['gel','bottle']  보급 소품을 든 자세(얼굴은 rating 그대로)
+ *   opts.label  aria-label 문구. 생략하면 "민트밥 좋음"처럼 자동으로 붙는다.
+ *
+ * ■ 움직임
+ *   상태별 대기 애니메이션은 meal-buddy.css에 있다(transform·opacity만 사용).
+ *   - prefers-reduced-motion: reduce 이면 자동으로 멈추고 대표 자세만 보인다.
+ *   - 조상 요소에 .motion-paused 또는 .offscreen 클래스를 붙이면 일시정지한다
+ *     (화면 밖 섹션은 IntersectionObserver로 .offscreen을 붙이는 방식을 권장).
+ *
+ * ■ 색
+ *   상태 색은 .mb 의 CSS 변수(--mb-bowl, --mb-rim, --mb-arm, --mb-rice, --mb-line, --mb-cheek)로 바꿀 수 있다.
+ *   평가 칩·점 색(--r-great 등)은 캐릭터가 아니라 meal.css 화면 쪽 규칙이다.
  */
 (function () {
   'use strict';
