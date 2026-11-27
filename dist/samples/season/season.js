@@ -338,6 +338,75 @@
       `기초기 계획은 주 ${baseWeeks[0].plan}h에서 ${Math.max(...baseWeeks.map(w => w.plan))}h까지 올리고, 특화기에는 라이딩 비중을 약 ${Math.round(Math.max(...bikeFuture) * 100)}%로 늘립니다.`;
   }
 
+  // ===== 시즌 누적 거리 비유 =====
+  (function buildMetaphors() {
+    const km = s => S.history.reduce((a, h) => a + (h[s + 'Km'] || 0), 0);
+    const M = P.metaphors;
+    const first = S.history[0].weekStart;
+    document.getElementById('metaRange').textContent =
+      `${first.replace(/-/g, '.')} – ${S.week.end.replace(/-/g, '.')} · 최근 8주 합성 집계(이번 주는 운동 기록에서 계산). 기준 거리는 비유용 근사값입니다.`;
+    const fmtKm = v => v.toLocaleString('ko-KR', { maximumFractionDigits: 1 });
+
+    // 수영: 한강 횡단 칸
+    const swimKm = km('swim'), swimN = swimKm / M.swim.unitKm;
+    const cellCount = Math.min(Math.ceil(swimN), 60);
+    const cells = Array.from({ length: cellCount }, (_, i) => {
+      const f = Math.min(Math.max(swimN - i, 0), 1);
+      return `<span class="cell" title="${i + 1}번째 횡단"><i style="--f:${f.toFixed(3)};--d:${(i * 0.015).toFixed(3)}s"></i></span>`;
+    }).join('');
+
+    // 라이딩: 서울 → 부산 추상 경로
+    const bikeKm = km('bike'), bikeR = bikeKm / M.bike.unitKm;
+    const laps = Math.floor(bikeR), rem = bikeR - laps;
+    const route = 'M34 24 C 80 30 70 64 116 70 S 160 78 186 100 S 236 122 266 128';
+    const bikeSvg = `<svg viewBox="0 0 300 150" role="img" aria-label="서울에서 부산까지 경로 중 ${Math.round(rem * 100)}% 지점, 완주 ${laps}회">
+      <path d="${route}" fill="none" stroke="#FDF0D9" stroke-width="10" stroke-linecap="round"/>
+      <path d="${route}" fill="none" stroke="#E8DCC4" stroke-width="1.2" stroke-dasharray="2 5"/>
+      <path class="route-progress" d="${route}" pathLength="100" fill="none" stroke="#F2A93B" stroke-width="10" stroke-linecap="round" stroke-dasharray="100" style="--off:${(100 - rem * 100).toFixed(1)}"/>
+      <circle cx="34" cy="24" r="6" fill="#12302A"/><text x="44" y="18" font-size="12" font-weight="700" fill="#12302A">서울</text>
+      <circle cx="116" cy="70" r="3.5" fill="#fff" stroke="#5F7A72"/><text x="122" y="64" font-size="10" fill="#5F7A72">대전</text>
+      <circle cx="186" cy="100" r="3.5" fill="#fff" stroke="#5F7A72"/><text x="192" y="94" font-size="10" fill="#5F7A72">대구</text>
+      <circle cx="266" cy="128" r="6" fill="#12302A"/><text x="232" y="148" font-size="12" font-weight="700" fill="#12302A">부산</text>
+      ${laps ? `<g><rect x="200" y="10" width="88" height="24" rx="12" fill="#F2A93B"/><text x="244" y="26" font-size="11" font-weight="700" fill="#4A2E00" text-anchor="middle">완주 ×${laps}</text></g>` : ''}
+    </svg>`;
+
+    // 러닝: 마라톤 풀코스 링
+    const runKm = km('run'), runN = runKm / M.run.unitKm;
+    const ringCount = Math.min(Math.ceil(runN), 8);
+    const rings = Array.from({ length: ringCount }, (_, i) => {
+      const f = Math.min(Math.max(runN - i, 0), 1);
+      return `<svg viewBox="0 0 56 56" role="img" aria-label="${i + 1}번째 풀코스 ${Math.round(f * 100)}%">
+        <circle cx="28" cy="28" r="22" fill="none" stroke="#FDE4DC" stroke-width="7"/>
+        <circle class="ring-progress" cx="28" cy="28" r="22" fill="none" stroke="#EE6C4D" stroke-width="7" stroke-linecap="round"
+          pathLength="100" stroke-dasharray="100" transform="rotate(-90 28 28)" style="--off:${(100 - f * 100).toFixed(1)};--d:${(i * 0.12).toFixed(2)}s"/>
+        <text x="28" y="32" font-size="11" font-weight="700" fill="#12302A" text-anchor="middle">${f >= 1 ? '✓' : Math.round(f * 100) + '%'}</text>
+      </svg>`;
+    }).join('');
+
+    document.getElementById('metaGrid').innerHTML = `
+      <article class="meta swim">
+        <div class="meta-top"><span>수영</span><span class="muted small">${M.swim.note}</span></div>
+        <div class="big">${fmtKm(swimKm)}<small>㎞</small></div>
+        <p class="claim">${M.swim.label} <b>${swimN.toFixed(1)}회</b></p>
+        <div class="meta-vis"><div class="cells" role="img" aria-label="한강 횡단 ${swimN.toFixed(1)}회">${cells}</div></div>
+        <p class="foot">한 칸 = 한강 한 번 건너기</p>
+      </article>
+      <article class="meta bike">
+        <div class="meta-top"><span>라이딩</span><span class="muted small">${M.bike.note}</span></div>
+        <div class="big">${fmtKm(bikeKm)}<small>㎞</small></div>
+        <p class="claim">${M.bike.label} <b>${laps ? `${laps}회 완주 + ${Math.round(rem * 100)}%` : `${Math.round(rem * 100)}%`}</b></p>
+        <div class="meta-vis">${bikeSvg}</div>
+        <p class="foot">경로는 실제 지도가 아닌 추상 선입니다</p>
+      </article>
+      <article class="meta run">
+        <div class="meta-top"><span>러닝</span><span class="muted small">${M.run.note}</span></div>
+        <div class="big">${fmtKm(runKm)}<small>㎞</small></div>
+        <p class="claim">${M.run.label} <b>${runN.toFixed(1)}회</b></p>
+        <div class="meta-vis"><div class="rings">${rings}</div></div>
+        <p class="foot">링 하나 = 풀코스 한 번</p>
+      </article>`;
+  })();
+
   function drawAll() { drawTimeline(); drawVolume(); drawRatio(); hideTip(); }
   drawAll();
   let lastW = document.getElementById('timeline').clientWidth;
