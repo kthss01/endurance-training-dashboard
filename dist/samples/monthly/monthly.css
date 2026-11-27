@@ -350,7 +350,17 @@ h1 { font-size: 1.7rem; line-height: 1.2; letter-spacing: -.01em; }
   h1 { font-size: 1.3rem; }
   .sub { font-size: .8rem; }
   .ms-card { padding: 12px 14px; }
-  .sp-row { grid-template-columns: 64px 34px minmax(24px, 1fr) 58px 50px; gap: 6px; font-size: .8rem; }
+  .sp-row { grid-template-columns: 76px 30px minmax(20px, 1fr) 58px 52px; gap: 6px; font-size: .8rem; }
+  /* 요약 카드를 짧게: 출석률·수면/체중은 두 칸으로 나란히 */
+  .ms-attend, .ms-body { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .ms-attend .ms-head, .ms-body .ms-head { grid-column: 1 / -1; }
+  .att { flex-direction: column; align-items: flex-start; gap: 6px; }
+  .att-ring, .att-ring .ring { width: 52px; height: 52px; }
+  .ms-body .kv { align-items: flex-start; gap: 6px 8px; }
+  .ms-body .kv > div { flex: 1; min-width: 0; }
+  .ms-body .spark { grid-column: 1 / -1; }
+  .kv-ic { width: 28px; height: 28px; }
+  .kv-val { font-size: 1.1rem; }
   .toolbar { flex-wrap: nowrap; }
   .chips { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; padding: 2px; margin: -2px; }
   .chips::-webkit-scrollbar { display: none; }
