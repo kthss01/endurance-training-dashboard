@@ -85,9 +85,22 @@
   const presetBadge = (row) => row && row.preset ? `<span class="preset" title="${esc(row.preset)}: 고구마 1개·달걀 2개·사과 1개">${SWEET_POTATO}${esc(row.preset)}</span>` : '';
   const dayKind = (d) => isWeekend(d) ? '<span class="kind kind--free">주말 · 자유</span>' : '<span class="kind kind--plan">평일 · 계획</span>';
 
-  const photoFrame = (row) => row && row.photo
-    ? `<a class="photo has-photo" href="${esc(row.photo)}" target="_blank" rel="noopener" aria-label="사진 보기">${CAMERA}</a>`
-    : `<span class="photo" aria-label="사진 없음" data-tip="사진 링크 없음">${CAMERA}</span>`;
+  // 사진 링크 → 썸네일 주소. 이미지 파일 주소는 그대로, Google Drive 공유 링크는 썸네일 주소로 바꾼다.
+  // 그 밖의 링크(앨범 등)는 썸네일 없이 링크 아이콘만 보여 준다.
+  function photoThumb(url) {
+    const s = String(url);
+    if (/^data:image\//.test(s) || /\.(jpe?g|png|webp|gif|avif)(\?|#|$)/i.test(s)) return s;
+    const m = s.match(/drive\.google\.com\/(?:file\/d\/|open\?id=|uc\?(?:export=\w+&)?id=)([\w-]{10,})/);
+    return m ? `https://drive.google.com/thumbnail?id=${m[1]}&sz=w160` : null;
+  }
+  // 썸네일을 못 불러오면(권한·삭제 등) 카메라 아이콘 틀로 되돌린다
+  window.__mealPhotoFallback = (img) => { img.closest('.photo')?.classList.add('photo-broken'); img.remove(); };
+  const photoFrame = (row) => {
+    if (!row || !row.photo) return `<span class="photo" aria-label="사진 없음" data-tip="사진 링크 없음">${CAMERA}</span>`;
+    const thumb = photoThumb(row.photo);
+    const tip = `${row.meal} 사진 열기 (새 창)`;
+    return `<a class="photo has-photo${thumb ? ' has-thumb' : ''}" href="${esc(row.photo)}" target="_blank" rel="noopener" aria-label="${esc(tip)}" data-tip="${esc(tip)}">${CAMERA}${thumb ? `<img src="${esc(thumb)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="__mealPhotoFallback(this)">` : ''}</a>`;
+  };
 
   const CAMERA = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l2-2.5h6L17 8h3v11H4z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><circle cx="12" cy="13.2" r="3.4" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>`;
 
