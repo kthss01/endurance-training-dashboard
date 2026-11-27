@@ -351,3 +351,42 @@ a { color: inherit; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
 }
+
+/* ── 식단 캐릭터(민트밥) 정적 스타일 ───────────────────────
+ * ../meal/meal-buddy.js가 있을 때만 쓰인다. 원본은 식단 샘플 meal.css의 .mb-* 규칙이며,
+ * 작은 슬롯에 들어가므로 대기 애니메이션은 옮기지 않았다(색·선만).
+ * 식단 쪽에서 캐릭터 CSS를 별도 파일로 분리하면 이 블록을 그 파일 링크로 바꾼다. */
+.mb { --mb-bowl: #2FBF97; --mb-rim: #178066; --mb-rice: #FFFDF6; --mb-line: #12302A; --mb-arm: #178066; --mb-cheek: #FF9F9A; --mb-shine: rgba(255,255,255,.55); overflow: visible; }
+.mb--bad { --mb-bowl: #A9B7B2; --mb-rim: #7D8A86; --mb-arm: #7D8A86; --mb-rice: #EEF1EF; --mb-cheek: transparent; --mb-shine: rgba(255,255,255,.35); }
+.mb--none { --mb-bowl: #DCEBE5; --mb-rim: #B8C7C1; --mb-arm: #B8C7C1; --mb-rice: #F7FAF9; --mb-line: #5F7A72; --mb-cheek: transparent; }
+.mb-shadow { fill: rgba(15,61,51,.10); }
+.mb-foot, .mb-rim { fill: var(--mb-rim); }
+.mb-rice { fill: var(--mb-rice); stroke: rgba(18,48,42,.14); stroke-width: 1.5; }
+.mb-grains ellipse { fill: rgba(18,48,42,.12); }
+.mb-bowl { fill: var(--mb-bowl); }
+.mb-shine { fill: none; stroke: var(--mb-shine); stroke-width: 4; stroke-linecap: round; }
+.mb-line { fill: none; stroke: var(--mb-line); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+.mb-eye, .mb-mouth-fill { fill: var(--mb-line); }
+.mb-star-eye { fill: #FFD25A; stroke: var(--mb-line); stroke-width: 1.4; stroke-linejoin: round; }
+.mb-cheek { fill: var(--mb-cheek); opacity: .75; }
+.mb-arm { fill: none; stroke: var(--mb-arm); stroke-width: 5; stroke-linecap: round; }
+.mb-hand { fill: var(--mb-arm); }
+.mb-sparkle { fill: #FFC93C; }
+.mb-sweat { fill: #8FD3F5; stroke: #4BA9D9; stroke-width: 1; }
+.mb-battery-case { fill: #fff; stroke: #7D8A86; stroke-width: 2; }
+.mb-battery-nub, .mb-battery-level { fill: #7D8A86; }
+.mb-bubble-shape { fill: #fff; stroke: #B8C7C1; stroke-width: 2; stroke-dasharray: 4 3; }
+.mb-bubble-text { font: 700 15px var(--font); fill: var(--muted); }
+.mb-gel-body { fill: var(--meal); stroke: #B8741A; stroke-width: 1.2; }
+.mb-gel-tab { fill: #B8741A; }
+.mb-gel-band { stroke: #fff; stroke-width: 2.5; opacity: .8; }
+.mb-bottle-body { fill: #CFEAF9; stroke: #2D8FD5; stroke-width: 1.6; }
+.mb-bottle-cap { fill: #2D8FD5; }
+.mb-bottle-label { fill: #2D8FD5; opacity: .75; }
+.mb--none .mb-body, .mb--none .mb-face, .mb--none .mb-arms { opacity: .55; }
+.mb--none .mb-bowl { stroke: #9FB3AC; stroke-width: 1.5; stroke-dasharray: 4 3; }
+.mb--okay .mb-figure { transform: rotate(-8deg); transform-box: view-box; transform-origin: 60px 106px; }
+/* 캐릭터는 몸통이 있어 원형 얼굴보다 조금 크게 */
+.has-meal-buddy .meal-slot .face { width: 56px; height: 56px; }
+.has-meal-buddy .extra .face { width: 42px; height: 42px; }
+.has-meal-buddy .fuel a .face { width: 34px; height: 34px; }

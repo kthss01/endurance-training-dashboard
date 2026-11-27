@@ -148,8 +148,38 @@
     return { full, any, total: applicable.length };
   }
 
+  // ── 식단 캐릭터 연결 지점 ──────────────────────────────
+  // 식단 세션의 ../meal/meal-buddy.js(window.MealBuddy)가 있으면 민트밥 캐릭터를 쓰고,
+  // 없으면(파일 미병합·로드 실패) 아래 단순 원형 얼굴을 그대로 쓴다.
+  let buddy = window.MealBuddy || null;
+  function loadMealBuddy() {
+    if (buddy) return;
+    const s = document.createElement('script');
+    s.src = '../meal/meal-buddy.js';
+    s.onload = () => {
+      if (!window.MealBuddy || typeof window.MealBuddy.mealBuddySVG !== 'function') return;
+      buddy = window.MealBuddy;
+      document.documentElement.classList.add('has-meal-buddy');
+      render(); // 같은 날짜를 캐릭터로 다시 그림(스크롤 위치 유지)
+    };
+    s.onerror = () => s.remove();
+    document.head.appendChild(s);
+  }
+  // 보급 음식명으로 소품 고르기(젤·음료) — 표시용일 뿐 판정하지 않는다
+  const fuelProps = food => [/젤/.test(food) && 'gel', /음료|물/.test(food) && 'bottle'].filter(Boolean);
+
+  function face(rating, cls = 'face', opts) {
+    // 캐릭터에는 '기록은 있으나 미평가' 상태가 없으므로 그 경우만 단순 얼굴 유지
+    if (buddy && rating !== 'unrated') {
+      try {
+        return buddy.mealBuddySVG(rating || 'none', opts).replace('<svg class="', `<svg class="${cls} `);
+      } catch (e) { /* 캐릭터 오류 시 단순 얼굴로 대체 */ }
+    }
+    return simpleFace(rating, cls);
+  }
+
   // ── 표정 아이콘 (정식 캐릭터 전 임시 원형 얼굴) ─────────
-  function face(rating, cls = 'face') {
+  function simpleFace(rating, cls = 'face') {
     const base = (fill, stroke, dash = '') => `<circle cx="24" cy="24" r="20" fill="${fill}" stroke="${stroke}" stroke-width="2.2" ${dash}/>`;
     const eyesDot = '<circle cx="18" cy="20" r="2.2" fill="var(--ink)"/><circle cx="30" cy="20" r="2.2" fill="var(--ink)"/>';
     const st = 'fill="none" stroke="var(--ink)" stroke-width="2.2" stroke-linecap="round"';
@@ -308,7 +338,7 @@
             <span class="rate">${perHour != null ? `기기 시간 기준 시간당 ${perHour}g` : ''}</span></div>
           ${fuels.map(m => `<a href="#fuel-${esc(m.time || '')}" data-scroll="fuel-${esc(m.time || '')}">
               ${icon('gel')}<span class="t num">${m.time || '시각 없음'}</span>
-              <span class="f">${esc(m.food)}</span>${face(m.rating || 'unrated', 'face')}</a>`).join('')}
+              <span class="f">${esc(m.food)}</span>${face(m.rating || 'unrated', 'face', { props: fuelProps(m.food) })}</a>`).join('')}
         </div>`;
     }
 
@@ -387,7 +417,7 @@
     const extras = d.meals.filter(m => !MAIN_MEALS.includes(m.meal)).map(m => {
       const linked = m.workoutId ? S.workouts.find(w => w.id === m.workoutId) : null;
       return `<div class="extra" id="${m.meal === '보급' ? `fuel-${esc(m.time || '')}` : ''}">
-          ${face(m.rating || 'unrated')}
+          ${face(m.rating || 'unrated', 'face', m.meal === '보급' ? { props: fuelProps(m.food) } : undefined)}
           <div class="body"><b>${esc(m.meal)}</b><span class="num">${m.time || '시각 없음'}</span><br>${esc(m.food)}
             <div class="sub">${ratingText(m.rating)}${m.gut ? ` · 속 ${esc(m.gut)}` : ''}</div></div>
           ${linked ? `<a class="link" href="#wk-${linked.id}" data-scroll="wk-${linked.id}" style="color:${SPORT_COLOR[linked.sport][0]}">${icon('link')}${U.sportLabel[linked.sport]}</a>` : ''}
@@ -637,4 +667,5 @@
   }, { passive: true });
 
   render();
+  loadMealBuddy();
 })();
