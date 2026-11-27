@@ -3,6 +3,7 @@
   'use strict';
   const S = window.SAMPLE, P = window.SEASON_PLAN, U = window.SAMPLE_UTIL;
   const NS = 'http://www.w3.org/2000/svg';
+  const reduceMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   // 'YYYY-MM-DD' → UTC 일 번호(시간대 영향 없음)
   const dayNum = s => { const [y, m, d] = s.split('-').map(Number); return Date.UTC(y, m - 1, d) / 864e5; };
@@ -119,6 +120,21 @@
       el('line', { x1: 88, x2: 116, y1: ca + 10, y2: ca + 10, stroke: '#E5484D', 'stroke-width': 1.5 }, svg);
       el('rect', { x: 116, y: ca - 8, width: W - 118, height: 36, rx: 8, fill: '#FDECEC' }, svg);
       text(svg, 126, ca + 14, '지금 · 이번 주 11.30 – 12.06', { 'font-size': 12, 'font-weight': 700, fill: '#B4282D' });
+    }
+
+    // 12월 기초기 상세 패널로 연결되는 괄호(가로 모드)
+    if (!vertical) {
+      const a = pos(d0), z = pos(dayNum('2027-01-01'));
+      const g = el('g', { class: 'tl-bracket', tabindex: 0, role: 'button', 'aria-label': '12월 기초기 상세 펼치기' }, svg);
+      el('path', { d: `M${a + 1},64 V70 H${z - 1} V64`, fill: 'none', stroke: '#178066', 'stroke-width': 1.5 }, g);
+      text(g, (a + z) / 2 + 8, 84, '12월 상세 ▾', { 'font-size': 11, 'font-weight': 700, fill: '#178066', 'text-anchor': 'middle' });
+      const open = () => {
+        const p = document.getElementById('decPanel');
+        p.open = true;
+        p.scrollIntoView({ behavior: reduceMotion() ? 'auto' : 'smooth', block: 'nearest' });
+      };
+      g.addEventListener('click', open);
+      g.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(); } });
     }
 
     // 대회 마커
@@ -337,6 +353,42 @@
       `지난 8주 실제 <b>${fmtH(a)}</b>로 계획(예시) 대비 <b>${Math.round(a / p * 100)}%</b>. ` +
       `기초기 계획은 주 ${baseWeeks[0].plan}h에서 ${Math.max(...baseWeeks.map(w => w.plan))}h까지 올리고, 특화기에는 라이딩 비중을 약 ${Math.round(Math.max(...bikeFuture) * 100)}%로 늘립니다.`;
   }
+
+  // ===== 12월 기초기 상세: 주별 계획 + 기본 주간 루틴 =====
+  (function buildDecemberPanel() {
+    const decEnd = dayNum('2027-01-01');
+    const decWeeks = weeks.filter(w => w.phase === 'base' && w.start < decEnd);
+    const maxPlan = Math.max(...decWeeks.map(w => w.plan));
+    document.getElementById('decWeeks').innerHTML = decWeeks.map((w, i) => {
+      const prev = decWeeks[i - 1];
+      const tag = w.start === BASE ? '이번 주' : prev && w.plan < prev.plan ? '회복 주' : `${i + 1}주차`;
+      return `<div class="dw ${w.start === BASE ? 'now' : ''}">${md(w.key)} · ${tag}<b>${fmtH(w.plan)}</b>
+        <div class="track"><i class="anim-x" style="width:${(w.plan / maxPlan * 100).toFixed(0)}%;--d:${(i * 0.06).toFixed(2)}s"></i></div></div>`;
+    }).join('');
+
+    // 루틴 이름 → 종목은 같은 이름의 계획 세션에서 찾는다
+    const sportOf = name => (S.plan.find(p => p.title === name) || {}).sport || 'other';
+    const days = ['월', '화', '수', '목', '금', '토', '일'];
+    const byDay = Object.fromEntries(days.map(d => [d, []]));
+    S.routine.forEach(r => byDay[r.weekday].push({ time: r.time, name: r.name, sport: sportOf(r.name), cand: false }));
+    // 그 주 계획의 선택 후보(하지 않아도 미실행이 아님)
+    S.plan.filter(p => p.kind === 'candidate').forEach(p => {
+      const d = days[(new Date(dayNum(p.date) * 864e5).getUTCDay() + 6) % 7];
+      if (!byDay[d].some(s => s.name === p.title)) byDay[d].push({ time: p.time, name: p.title, sport: p.sport, cand: true });
+    });
+    const sess = s => `<div class="sess ${s.sport}${s.cand ? ' cand' : ''}" title="${U.sportLabel[s.sport]}${s.cand ? ' · 후보' : ''}"><time>${s.time}</time>${s.name}</div>`;
+    const col = (list, label) => `<div class="col"><span class="slot-label">${label}</span>${
+      list.length ? list.map(sess).join('') : '<div class="sess empty">–</div>'}</div>`;
+    document.getElementById('routine').innerHTML = days.map(d => {
+      const list = byDay[d].sort((a, b) => a.time.localeCompare(b.time));
+      return `<div class="rday ${d === '토' || d === '일' ? 'weekend' : ''}"><strong>${d}</strong>${
+        col(list.filter(s => s.time < '12:00'), '오전')}${col(list.filter(s => s.time >= '12:00'), '오후·저녁')}</div>`;
+    }).join('');
+
+    const fixedMin = basePlan.reduce((a, p) => a + p.plannedMin, 0);
+    document.getElementById('routineNote').textContent =
+      `기본 일정 주 ${S.routine.length}회 · 약 ${fmtH(fixedMin / 60)} (후보 제외). 점선 카드는 선택 후보로, 하지 않아도 미실행으로 세지 않습니다. 주별 시간과 회복 주 배치는 예시 계획입니다.`;
+  })();
 
   // ===== 시즌 누적 거리 비유 =====
   (function buildMetaphors() {
