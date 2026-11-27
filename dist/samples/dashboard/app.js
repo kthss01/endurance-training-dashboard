@@ -469,6 +469,51 @@
       : '<div class="empty">아직 심박 존 기록이 없어요.</div>';
   }
 
+  /* ── 종목별 상세 탭 ── */
+  // 종목별 핵심 지표 (기록에 있는 값만, 없으면 생략)
+  const keyMetric = (w) => {
+    const bits = [];
+    if (w.sport === 'swim') { if (w.pacePer100m) bits.push(`${w.pacePer100m}/100m`); if (w.poolLengthM) bits.push(`${w.poolLengthM}m 풀`); if (w.fins) bits.push('오리발'); }
+    if (w.sport === 'bike') { if (w.avgSpeedKmh) bits.push(`${w.avgSpeedKmh}km/h`); if (w.avgPowerW) bits.push(`${w.avgPowerW}W`); if (w.elevationM) bits.push(`↑${w.elevationM}m`); }
+    if (w.sport === 'run') { if (w.pacePerKm) bits.push(`${w.pacePerKm}/km`); if (w.elevationM) bits.push(`↑${w.elevationM}m`); }
+    if (w.sport === 'other') { if (w.subType) bits.push(w.subType); if (w.sets) bits.push(`${w.sets}세트`); }
+    if (w.indoor) bits.push('실내');
+    if (w.avgHr) bits.push(`♥${w.avgHr}`);
+    return bits.join(' · ');
+  };
+  let sportTab = 'swim';
+  function renderSportDetail(st) {
+    $('#sportTabs').innerHTML = SPORTS.map((sp) => `<button type="button" role="tab" class="tab sp-${sp}" data-sp="${sp}" aria-selected="${sp === sportTab}" tabindex="${sp === sportTab ? 0 : -1}">${icon(sp)}<span class="lbl">${LABEL[sp]}</span></button>`).join('');
+    const sp = sportTab;
+    const ss = st.sessions.filter((s) => s.actualMin > 0 && s.w.sport === sp)
+      .sort((a, b) => (a.date + (a.time || '')).localeCompare(b.date + (b.time || '')));
+    const pend = st.sessions.filter((s) => s.sport === sp && (s.status === 'unknown' || (s.status === 'planned' && s.kind !== 'candidate')));
+    const hasKm = ss.some((s) => s.w.distanceKm);
+    const val = (s) => (hasKm ? s.w.distanceKm || 0 : s.actualMin);
+    const max = Math.max(1, ...ss.map(val));
+    const hrRows = ss.filter((s) => s.w.avgHr);
+    const avgHr = hrRows.length ? Math.round(sum(hrRows, (s) => s.w.avgHr * s.actualMin) / sum(hrRows, (s) => s.actualMin)) : null;
+    const b = st.bySport[sp];
+    const items = ss.map((s) => `<li>
+        <span class="d">${dow(s.date)}<b class="tnum">${+s.date.slice(8)}</b></span>
+        <span class="n"><strong>${esc(s.w.name)}</strong><small>${esc(keyMetric(s.w)) || '세부 지표 없음'}</small></span>
+        <span class="v tnum">${hasKm ? `${s.w.distanceKm ?? '–'}<small>km · ${U.dur(s.actualMin)}</small>` : `${U.dur(s.actualMin)}<small>${esc(s.w.place || '')}</small>`}</span>
+        <span class="bar"><i style="--p:${val(s) / max}"></i></span>
+      </li>`).join('');
+    const pendItems = pend.map((s) => `<li class="pending"><span class="d">${dow(s.date)}<b class="tnum">${+s.date.slice(8)}</b></span><span class="n"><strong>${esc(s.title)}</strong><small>${stateLabel(s)}${s.w && s.w.memo ? ` · ${esc(s.w.memo)}` : ''}</small></span><span class="v tnum">–<small>계획 ${U.dur(s.plannedMin)}</small></span></li>`).join('');
+    $('#sportBody').className = `sp-${sp}`;
+    $('#sportBody').setAttribute('aria-label', `${LABEL[sp]} 상세`);
+    $('#sportBody').innerHTML = `
+      <div class="sd-top">
+        <div><span>세션</span><strong class="tnum">${b.count}회</strong></div>
+        <div><span>시간</span><strong class="tnum">${durHTML(b.actual)}</strong></div>
+        <div><span>거리</span><strong class="tnum">${b.km ? `${b.km.toFixed(1)}<small class="u">km</small>` : '–'}</strong></div>
+        <div><span>평균 심박</span><strong class="tnum">${avgHr ?? '–'}</strong></div>
+      </div>
+      ${ss.length || pend.length ? `<ul class="sd-list">${items}${pendItems}</ul>` : '<div class="empty">이번 주 기록이 없어요.</div>'}
+      <p class="sd-note">막대 = ${hasKm ? '거리' : '시간'}(이번 주 최댓값 기준) · 평균 심박은 시간 가중 평균</p>`;
+  }
+
   /* ── 수면 밴드 ── */
   function renderSleep(st) {
     const days = U.weekDates();
@@ -619,7 +664,7 @@
     $('#weekEyebrow').textContent = `WEEK ${S.week.isoWeek} · ${S.week.label} · KST`;
     $('#weekSub').textContent = state.V.sub;
     renderSidebar(state); renderRings(state); renderStats(state); renderWeek(state, filter);
-    renderTrend(state, true); renderHeat(state); renderZones(state); renderSleep(state); renderFuel(state); renderReview(state); renderRaces(state);
+    renderTrend(state, true); renderHeat(state); renderZones(state); renderSportDetail(state); renderSleep(state); renderFuel(state); renderReview(state); renderRaces(state);
     if (mode === 'observe') { arm(false); return; }
     // 시점 전환: 새로 그린 요소가 처음 상태에서 다시 채워지도록 'in'을 뗐다가 붙인다
     document.querySelectorAll('.anim').forEach((c) => { c.classList.remove('in'); void c.offsetWidth; play(c, false); });
@@ -640,6 +685,21 @@
     document.querySelectorAll('.filter').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
     renderWeek(state, filter);
   }));
+
+  // 종목 탭: 클릭과 좌우 화살표 키
+  const tabsEl = $('#sportTabs');
+  const pickTab = (sp, focus) => {
+    sportTab = sp;
+    renderSportDetail(state);
+    play(tabsEl.closest('.anim'), false);
+    if (focus) tabsEl.querySelector(`[data-sp="${sp}"]`).focus();
+  };
+  tabsEl.addEventListener('click', (e) => { const t = e.target.closest('.tab'); if (t) pickTab(t.dataset.sp, false); });
+  tabsEl.addEventListener('keydown', (e) => {
+    if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
+    const i = SPORTS.indexOf(sportTab) + (e.key === 'ArrowRight' ? 1 : -1);
+    pickTab(SPORTS[(i + SPORTS.length) % SPORTS.length], true);
+  });
 
   // 차트 폭 변화 시 다시 그리기 (애니메이션 없이)
   let rzTimer, lastW = 0;
