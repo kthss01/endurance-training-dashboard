@@ -182,7 +182,8 @@
         (p.status === 'changed' ? '<span class="tag">변경</span>' : '') + (p.status === 'unconfirmed' ? '<span class="tag tag-wait">확인 전</span>' : '');
       return `<div class="sess st-${p.status}" data-sport="${p.sport}" style="${sportVars(p.sport)}" tabindex="0" data-tip="${esc(tip)}">` +
         (p.key ? `<span class="key" title="핵심 세션">${icon('star', '')}</span>` : '') +
-        `<div class="sess-top">${icon(p.sport)}${tags ? `<span class="tags">${tags}</span>` : ''}${stIcon}</div>` +
+        `<div class="sess-top">${icon(p.sport)}${stIcon}</div>` +
+        (tags ? `<span class="tags">${tags}</span>` : '') +
         `<span class="sess-t">${esc(p.title)}</span>` +
         (p.status === 'changed' && p.note ? `<span class="sess-note">→ ${esc(p.note)}</span>` : '') +
         `<span class="sess-place">${p.time || ''}${p.place ? ` · ${esc(p.place)}` : ''}</span>` +
@@ -202,7 +203,7 @@
       return `<div class="mday"><div class="mday-h"><b>${d.day}</b>${md(d.date)}</div><div class="mday-list">${list.length ? list.map(x => x.h).join('') : `<div class="sess st-rest">${icon('rest')}<span class="sess-t">계획 없음</span></div>`}</div></div>`;
     }).join('');
     $('statusLegend').innerHTML = ['done', 'cand', 'changed', 'missed', 'unknown', 'unconfirmed', 'skipped'].map(k => `<li><span class="sw st-${k}"></span>${STATUS[k].t}</li>`).join('') +
-      `<li>${icon('star', 'ic')}&nbsp;핵심 세션</li><li><span class="sw move-sw"></span>이동</li>`;
+      `<li><span class="legend-star">${icon('star', '')}</span>핵심 세션</li><li><span class="sw move-sw"></span>이동</li>`;
     const keys = plan.filter(p => p.key);
     $('keyHint').textContent = `기본·변경·후보 · ★ 핵심 ${keys.length}개`;
 
@@ -230,7 +231,7 @@
         `<circle class="ring-arc" cx="75" cy="75" r="${r}" fill="none" stroke="var(--${s})" stroke-width="11" stroke-linecap="round" stroke-dasharray="${C}" stroke-dashoffset="${C}" data-off="${C * (1 - Math.min(p, 1))}" transform="rotate(-90 75 75)"/>`;
     }).join('');
     $('rings').innerHTML = `<svg viewBox="0 0 150 150" role="img" aria-label="종목별 계획 대비 실제 시간">${rings}</svg><ul class="ring-legend">` +
-      SPORTS.map(s => { const p = planMin[s] ? sportMin[s] / planMin[s] : 0; return `<li style="color:var(--${s})">${icon(s, '')}<span style="color:var(--ink)">${label(s)}<small>${U.dur(sportMin[s])} / 계획 ${U.dur(planMin[s])}</small></span><b style="color:var(--ink)">${Math.round(p * 100)}%</b></li>`; }).join('') + '</ul>';
+      SPORTS.map(s => { const p = planMin[s] ? sportMin[s] / planMin[s] : 0; return `<li data-sport="${s}" style="color:var(--${s})">${icon(s, '')}<span style="color:var(--ink)">${label(s)}<small>${U.dur(sportMin[s])} / 계획 ${U.dur(planMin[s])}</small></span><b style="color:var(--ink)">${Math.round(p * 100)}%</b></li>`; }).join('') + '</ul>';
 
     // 8주 누적 막대: 과거는 history, 이번 주는 workouts 집계
     const weeks = S.history.filter(h => h.weekStart < S.week.start).slice(-7).map(h => ({ ws: h.weekStart, m: Object.fromEntries(SPORTS.map(s => [s, h[s + 'Min']])) }));
@@ -245,7 +246,7 @@
       const x = L + i * slot + (slot - bw) / 2; let acc = 0;
       const tot = sum(SPORTS, s => w.m[s]);
       svg += `<g opacity="${w.cur ? 1 : .42}" tabindex="0" data-tip="${esc(`${md(w.ws)} 주 · 합계 ${U.dur(tot)}\n` + SPORTS.map(s => `${label(s)} ${U.dur(w.m[s])}`).join(' · '))}">`;
-      SPORTS.forEach(s => { const h = w.m[s] / yMax * (H - B - T); if (h > 0) svg += `<rect class="bar-grow" x="${x}" y="${y(acc + w.m[s])}" width="${bw}" height="${h}" fill="var(--${s})" style="transition-delay:${i * 50}ms"/>`; acc += w.m[s]; });
+      SPORTS.forEach(s => { const h = w.m[s] / yMax * (H - B - T); if (h > 0) svg += `<rect class="bar-grow" data-sport="${s}" x="${x}" y="${y(acc + w.m[s])}" width="${bw}" height="${h}" fill="var(--${s})" style="transition-delay:${i * 50}ms"/>`; acc += w.m[s]; });
       svg += `</g><text class="lbl ${w.cur ? 'strong' : ''}" x="${x + bw / 2}" y="${H - 6}" text-anchor="middle">${w.cur ? '이번 주' : md(w.ws)}</text>`;
       if (w.cur) {
         svg += `<text class="lbl strong" x="${x + bw / 2}" y="${y(tot) - 5}" text-anchor="middle">${U.dur(tot)}</text>`;
@@ -357,7 +358,7 @@
       const late = s && s.wake && rt && toMinOfDay(s.wake) > toMinOfDay(rt.time);
       return `<div class="sl-cell sl-wake">${wk}${rt ? `<br><small>${esc(rt.name)} ${rt.time}</small>` : ''}${late ? '<span class="late">예정 이후 기상</span>' : ''}</div>`;
     }).join('');
-    const sessRow = days.map(d => `<div class="sl-cell sl-sess" data-sess="${d.date}">` + plan.filter(p => p.date === d.date).map(p => `<span class="chip st-${p.status}" style="${sportVars(p.sport)}" tabindex="0" data-tip="${esc(`${p.title} · ${STATUS[p.status].t}`)}">${icon(p.sport, '')}</span>`).join('') + '</div>').join('');
+    const sessRow = days.map(d => `<div class="sl-cell sl-sess" data-sess="${d.date}">` + plan.filter(p => p.date === d.date).map(p => `<span class="chip st-${p.status}" data-sport="${p.sport}" style="${sportVars(p.sport)}" tabindex="0" data-tip="${esc(`${p.title} · ${STATUS[p.status].t}`)}">${icon(p.sport, '')}</span>`).join('') + '</div>').join('');
     $('sleep').innerHTML = `<div class="sl-grid"><span class="sl-rowlabel">수면</span><div class="sl-bars">${cols}` +
       (sleepAvg ? `<div class="sl-avg" style="bottom:${sleepAvg / yMaxMin * 100}%"><span>평균 ${U.dur(Math.round(sleepAvg))}</span></div>` : '') + '</div>' +
       `<span></span>${days.map(d => `<div class="sl-cell sl-day"><b>${d.day}</b><small>${md(d.date)}</small></div>`).join('')}` +
@@ -457,7 +458,7 @@
       const w = wById[id]; if (!w) return '';
       const g = sum(fs, f => f.carbsG), rate = g / (minOf(w) / 60);
       const guts = [...new Set(fs.map(f => f.gut).filter(Boolean))];
-      return `<div class="fuel-row"><div class="fr-sess" style="${sportVars(w.sport)}"><span class="ic-b">${icon(w.sport, '')}</span><div><b>${dow(w.date)} ${esc(w.name)}</b><small>${U.dur(minOf(w))} · 보급 ${fs.length}회 · 탄수화물 ${g}g</small><div class="fr-items">${fs.map(f => `<span>${f.time} ${esc(f.food)}</span>`).join('')}</div></div></div>` +
+      return `<div class="fuel-row" data-sport="${w.sport}"><div class="fr-sess" style="${sportVars(w.sport)}"><span class="ic-b">${icon(w.sport, '')}</span><div><b>${dow(w.date)} ${esc(w.name)}</b><small>${U.dur(minOf(w))} · 보급 ${fs.length}회 · 탄수화물 ${g}g</small><div class="fr-items">${fs.map(f => `<span>${f.time} ${esc(f.food)}</span>`).join('')}</div></div></div>` +
         `<div><div class="gauge-top"><span>시간당 탄수화물</span><b>${Math.round(rate)}<small> g/h</small></b></div><div class="gauge" role="img" aria-label="시간당 ${Math.round(rate)}g"><i style="width:${Math.min(rate / MAX, 1) * 100}%"></i></div>` +
         `<div class="gauge-ticks"><span style="left:0">0</span><span style="left:33.3%">30</span><span style="left:66.6%">60</span><span style="left:100%">${MAX}</span></div>` +
         `<p class="gut ${guts.some(g2 => g2 !== '편안') ? 'warnish' : ''}">속 상태: ${guts.map(esc).join(', ') || '기록 없음'}</p></div></div>`;
@@ -519,7 +520,7 @@
     const daysIn = t => [...'월화수목금토일'].filter(c => new RegExp(`${c}요일|${c}·|·${c}(?=[\\s요]|$)`).test(t));
     const pats = S.weeklyReview.patterns.map((t, i) => { const ds = daysIn(t); return { t, i, links: obs.filter(o => ds.includes(dow(o.day)) && o.tags.some(tag => t.includes(tag))) }; });
     const used = new Set(pats.flatMap(p => p.links.map(o => o.id)));
-    const obsCard = o => `<div class="obs ${used.has(o.id) ? '' : 'orphan'}" id="${o.id}" style="${sportVars(o.c)}"><span class="oi-ic">${icon(o.ic, '')}</span>${esc(o.text)}<span class="src">${esc(o.src)}</span></div>`;
+    const obsCard = o => `<div class="obs ${used.has(o.id) ? '' : 'orphan'}" id="${o.id}"${SPORTS.includes(o.c) ? ` data-sport="${o.c}"` : ''} style="${sportVars(o.c)}"><span class="oi-ic">${icon(o.ic, '')}</span>${esc(o.text)}<span class="src">${esc(o.src)}</span></div>`;
     const interp = p => { const [a, b] = p.t.split('→').map(s => s.trim()); return `<div class="interp" id="ip${p.i}" tabindex="0" data-links="${p.links.map(o => o.id).join(' ')}"><span class="k">해석 ${p.i + 1} · 주간 점검</span><p>${esc(a)}${b ? `<span class="arrow">→</span>${esc(b)}` : ''}</p><span class="ev">근거 관찰 ${p.links.length}개</span></div>`; };
     const orphans = obs.filter(o => !used.has(o.id));
     let h = pats.map(p => `<div class="oi-row"><div class="oi-obs">${p.links.map(obsCard).join('') || '<div class="obs orphan">연결된 관찰 없음</div>'}</div>${interp(p)}</div>`).join('');
@@ -590,23 +591,92 @@
         `<ul class="ev-list">${evs.map(e => `<li><span class="dd">D-${dayDiff(ref, e.start)}</span><span class="dt">${md(e.start)}</span><span>${esc(e.title)}</span></li>`).join('')}</ul>`;
     } else $('dday').innerHTML = '<p class="hint">예정된 대회 없음</p>';
 
-    // 다음 주: 계획 데이터가 없으므로 주간 루틴만 예정으로 표시
+    // 다음 주: 그 주 계획이 없으면 주간 루틴(기본 일정)을 예정 카드로. 종목·시간은 이번 주 같은 요일의 기본 계획에서 가져온다
     const nextDays = U.weekDates(addDays(S.week.start, 7));
     const nextPlan = S.plan.filter(p => p.date >= nextDays[0].date && p.date <= nextDays[6].date);
-    $('nextWeekHint').textContent = `${md(nextDays[0].date)} – ${md(nextDays[6].date)} · ${nextPlan.length ? '계획' : '계획 미입력 — 주간 루틴만 표시'}`;
+    const baseOf = r => plan.find(p => p.kind !== 'candidate' && dow(p.date) === r.weekday && p.title === r.name) ||
+      S.plan.find(p => dow(p.date) === r.weekday && p.title === r.name);
+    const routineItems = d => S.routine.filter(r => r.weekday === d.day).map(r => { const b = baseOf(r); return { title: r.name, time: r.time, sport: b ? b.sport : 'other', plannedMin: b ? b.plannedMin : null, place: b && b.place }; });
+    $('nextWeekHint').textContent = `${md(nextDays[0].date)} – ${md(nextDays[6].date)} · ${nextPlan.length ? '계획' : '변경·후보 미입력 — 기본 일정만 표시'}`;
+    let nextTot = 0, nextUnknownMin = 0;
     $('nextWeekGrid').innerHTML = nextDays.map(d => {
-      const ps = nextPlan.filter(p => p.date === d.date), rs = S.routine.filter(r => r.weekday === d.day);
-      const cards = ps.length ? ps.map(p => `<div class="nw-card" style="${sportVars(p.sport)}">${icon(p.sport, '')}<b>${esc(p.title)}</b>${U.dur(p.plannedMin)}</div>`).join('')
-        : rs.length ? rs.map(r => `<div class="nw-card" style="${sportVars('swim')}">${icon('swim', '')}<b>${esc(r.name)}</b>${r.time} · 루틴</div>`).join('')
-        : '<div class="nw-card tbd">계획 미정</div>';
-      return `<div class="nw"><div class="nw-h"><b>${d.day}</b>${md(d.date)}</div>${cards}</div>`;
+      const items = nextPlan.length ? nextPlan.filter(p => p.date === d.date) : routineItems(d);
+      items.forEach(p => { if (p.plannedMin) nextTot += p.plannedMin; else nextUnknownMin++; });
+      const cards = items.length ? items.map(p => `<div class="nw-card" data-sport="${p.sport}" style="${sportVars(p.sport)}">${icon(p.sport, '')}<b>${esc(p.title)}</b><span>${p.time || ''}${p.plannedMin ? ` · ${U.dur(p.plannedMin)}` : ''}</span></div>`).join('')
+        : '<div class="nw-card tbd">기본 일정 없음 · 후보 미정</div>';
+      return `<div class="nw"><div class="nw-h"><b>${d.day}</b>${md(d.date)}</div><div class="nw-list">${cards}</div></div>`;
     }).join('');
-    const nextTot = sum(nextPlan, p => p.plannedMin), mx = Math.max(totalPlan, totalMin, nextTot);
+    const baseThis = sum(plan.filter(p => p.kind !== 'candidate'), p => p.plannedMin);
+    const mx = Math.max(totalPlan, totalMin, nextTot, 1);
     $('volumeCompare').innerHTML = `<div class="vc">` +
-      [['이번 주 계획', totalPlan, 'var(--bg-deep)'], ['이번 주 실제', totalMin, 'var(--mint)']].map(([l, v, c]) => `<div class="vc-row"><span class="lab">${l}</span><span class="vc-track"><i style="width:${v / mx * 100}%;background:${c}"></i></span><span class="v">${U.dur(v)}</span></div>`).join('') +
-      `<div class="vc-row"><span class="lab">다음 주 계획</span>${nextTot ? `<span class="vc-track"><i style="width:${nextTot / mx * 100}%;background:var(--sidebar)"></i></span><span class="v">${U.dur(nextTot)}</span>` : '<span class="vc-track tbd"></span><span class="v">미입력</span>'}</div></div>`;
+      [['이번 주 계획', totalPlan, 'var(--bg-deep)', '기본·변경 + 한 후보'], ['이번 주 실제', totalMin, 'var(--mint)', ''], ['다음 주 기본', nextTot, 'var(--sidebar)', '후보 미포함']].map(([l, v, c, n]) => `<div class="vc-row"><span class="lab">${l}${n ? `<small>${n}</small>` : ''}</span><span class="vc-track"><i style="width:${v / mx * 100}%;background:${c}"></i></span><span class="v">${U.dur(v)}</span></div>`).join('') +
+      `</div><p class="chart-sum">다음 주 기본 일정은 이번 주 기본 일정(${U.dur(baseThis)}) 기준 ${U.dur(nextTot)}${nextUnknownMin ? `, 시간 미정 ${nextUnknownMin}건` : ''}. 주말 후보는 정해지면 추가돼요.</p>`;
+
+    // 기록이 확인된 범위: 계획 세션을 기록 상태로 나눠 한 줄 막대 + 확인 필요 목록
+    const groups = [
+      { k: '기기 기록 확인', c: 'var(--mint)', f: p => isDone(p) && p.w.sourceId },
+      { k: '수동 기록', c: '#8FDCC4', f: p => isDone(p) && !p.w.sourceId },
+      { k: '확인 전(미확인)', c: 'var(--meal)', f: p => p.status === 'unconfirmed' },
+      { k: '불참 기록', c: 'var(--rest)', f: p => p.status === 'missed' },
+      { k: '운동 행 없음', c: 'var(--unknown)', f: p => p.status === 'unknown' }
+    ];
+    const scope = plan.filter(p => p.status !== 'skipped' && p.status !== 'changed');
+    const gs = groups.map(g => ({ ...g, items: scope.filter(g.f) })).filter(g => g.items.length);
+    const todo = [];
+    plan.filter(p => p.status === 'unconfirmed').forEach(p => todo.push(`${dow(p.date)} ${p.title}: 기기(Garmin·Strava) 기록 대조`));
+    plan.filter(p => p.status === 'unknown').forEach(p => todo.push(`${dow(p.date)} ${p.title}: 운동 행 없음 — 생략이면 '불참'으로 기록`));
+    sleepRows.filter(s => s.actualMin == null).forEach(s => todo.push(`${dow(s.wakeDate)} 수면: 취침·실제 수면 미기록(기상 ${U.hhmm(s.wake)}만)`));
+    S.commute.filter(c => c.date >= S.week.start && c.date <= S.week.end).forEach(c => {
+      const miss = [['집 출발', c.leaveHome], ['회사 도착', c.arriveOffice], ['회사 출발', c.leaveOffice]].concat(c.trip === '왕복' ? [['집 도착', c.arriveHome]] : []).filter(x => x[1] == null).map(x => x[0]);
+      if (miss.length) todo.push(`${dow(c.date)} 출퇴근: ${miss.join('·')} 미확인`);
+    });
+    const noPhoto = meals.filter(m => !m.photo).length;
+    if (noPhoto) todo.push(`식단 사진 ${meals.length - noPhoto}/${meals.length} — 사진 링크는 Drive 연결 후`);
+    const weightsN = S.weight.filter(w => w.date >= S.week.start && w.date <= S.week.end).length;
+    $('confirmScope').innerHTML = `<p class="confirm-sum">계획 세션 ${scope.length}개 중 <b>${gs.filter(g => g.k.startsWith('기기')).reduce((a, g) => a + g.items.length, 0)}개</b>가 기기 기록으로 확인됐어요. 수면 ${sleepKnown.length}/7일 · 체중 ${weightsN}회 · 식단 ${meals.length}건.</p>` +
+      `<div class="confirm-bar">${gs.map(g => `<span style="flex-grow:${g.items.length};background:${g.c}" tabindex="0" data-tip="${esc(`${g.k} ${g.items.length}\n` + g.items.map(p => `${dow(p.date)} ${p.title}`).join('\n'))}">${g.items.length}</span>`).join('')}</div>` +
+      `<div class="legend-inline">${gs.map(g => `<span><i style="background:${g.c}"></i>${g.k} ${g.items.length}</span>`).join('')}</div>` +
+      (todo.length ? `<h4 class="todo-h">다음 점검 전에 확인할 것</h4><ul class="todo">${todo.map(t => `<li>${esc(t)}</li>`).join('')}</ul>` : '<p class="hint">확인할 항목 없음</p>');
   })();
   renderState();
+
+  /* ---------- 종목 필터 (화면 전체 공통) ---------- */
+  $('sportFilter').innerHTML = [['all', '전체']].concat(SPORTS.map(s => [s, label(s)])).map(([k, t]) =>
+    `<button type="button" data-f="${k}" aria-pressed="${k === 'all'}">${k === 'all' ? '' : `<span style="color:var(--${k})">${icon(k, '')}</span>`}${t}</button>`).join('');
+  $('sportFilter').addEventListener('click', e => {
+    const b = e.target.closest('button[data-f]'); if (!b) return;
+    $('sportFilter').querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x === b));
+    if (b.dataset.f === 'all') delete document.body.dataset.filter; else document.body.dataset.filter = b.dataset.f;
+  });
+
+  /* ---------- 주차 이동: 지난 주는 history 집계만 있으므로 요약 카드로 표시 ---------- */
+  const weeksAll = S.history.map(h => h.weekStart).filter(ws => ws <= S.week.start);
+  if (!weeksAll.includes(S.week.start)) weeksAll.push(S.week.start);
+  let wIdx = weeksAll.indexOf(S.week.start);
+  const weekLabel = ws => { const e = addDays(ws, 6); return `${Number(ws.slice(5, 7))}월 ${Number(ws.slice(8))}일 – ${Number(e.slice(5, 7)) !== Number(ws.slice(5, 7)) ? Number(e.slice(5, 7)) + '월 ' : ''}${Number(e.slice(8))}일`; };
+  function showWeek() {
+    const ws = weeksAll[wIdx], isCur = ws === S.week.start;
+    $('prevWeek').disabled = wIdx === 0; $('nextWeek').disabled = wIdx === weeksAll.length - 1;
+    $('prevWeek').title = wIdx === 0 ? '더 이전 집계 없음' : '이전 주'; $('nextWeek').title = isCur ? '다음 주 기록 없음' : '다음 주';
+    $('weekTitle').textContent = isCur ? S.week.label : weekLabel(ws);
+    $('weekEyebrow').textContent = isCur ? `${S.week.start.slice(0, 4)}년 ${S.week.isoWeek}주차 · 주간 리뷰` : `${S.week.isoWeek - (weeksAll.length - 1 - wIdx)}주차 · 지난 주 요약`;
+    document.body.classList.toggle('past-mode', !isCur);
+    $('pastWeek').hidden = isCur;
+    $('stateBadge').style.display = $('stateToggle').style.display = isCur ? '' : 'none';
+    if (isCur) { requestAnimationFrame(drawLines); return; }
+    const h = S.history.find(x => x.weekStart === ws), tot = sum(SPORTS, s => h[s + 'Min']);
+    const mx = Math.max(...SPORTS.map(s => h[s + 'Min']), 1);
+    $('pastWeek').innerHTML = `<h2>지난 주 요약</h2><span class="hint">이 주는 주간 집계만 남아 있어요 · 세션별 상세·관찰·결정 기록 없음</span>` +
+      `<div class="tiles">${[
+        ['총 훈련 시간', durHtml(tot)], ['세션 완료율', `${Math.round(h.sessions / h.plannedSessions * 100)}<small>%</small>`, `${h.sessions}/${h.plannedSessions}`],
+        ['평균 수면', durHtml(h.sleepAvgMin)], ['평균 체중', `${h.weightAvg}<small>kg</small>`]
+      ].map(([l, v, s2]) => `<div class="tile"><span class="tile-label">${l}${s2 ? ` · ${s2}` : ''}</span><span class="tile-val">${v}</span></div>`).join('')}</div>` +
+      `<div class="past-bars">${SPORTS.map(s => `<div class="vc-row" data-sport="${s}"><span class="lab">${label(s)}</span><span class="vc-track"><i style="width:${h[s + 'Min'] / mx * 100}%;background:var(--${s})"></i></span><span class="v">${U.dur(h[s + 'Min'])}</span></div>`).join('')}</div>` +
+      `<button type="button" class="ghost-btn back-now" id="backNow">이번 주 리뷰로 돌아가기 →</button>`;
+    $('backNow').addEventListener('click', () => { wIdx = weeksAll.indexOf(S.week.start); showWeek(); });
+  }
+  $('prevWeek').addEventListener('click', () => { if (wIdx > 0) { wIdx--; showWeek(); } });
+  $('nextWeek').addEventListener('click', () => { if (wIdx < weeksAll.length - 1) { wIdx++; showWeek(); } });
 
   /* ---------- 툴팁 ---------- */
   const tip = $('tip');
@@ -644,6 +714,7 @@
   }));
   mq.addEventListener('change', applyCollapse);
   applyCollapse();
+  showWeek();
 
   /* ---------- 진입 애니메이션 ---------- */
   function enter(sec) {
