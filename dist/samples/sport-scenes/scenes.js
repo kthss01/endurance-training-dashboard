@@ -522,6 +522,48 @@
     };
   }
 
+  /* ---------- 7. 전기자전거 이동(미니): 회사 → 지상훈련장 → 집 ---------- */
+  // d: { days:[{ day, legs:[{ from, to, km, depart, arrive }] }] } — 요일마다 한 줄, 운동 시간에는 넣지 않는 '운동 이동'
+  function renderEbikeScene(el, d) {
+    const W = 320, H = 124, x0 = 40, x1 = 304, rowH = 40, top = 50;
+    const rows = d.days.slice(0, 2).map((day, r) => {
+      const y = top + r * rowH, legs = day.legs;
+      const total = legs.reduce((t, l) => t + (l.km || 0), 0) || 1;
+      const nodes = [x0];
+      legs.forEach(l => nodes.push(nodes[nodes.length - 1] + ((x1 - x0) * (l.km || 0)) / total));
+      const segs = legs.map((l, i) => `<path d="M${nodes[i].toFixed(1)} ${y}H${nodes[i + 1].toFixed(1)}" class="eb-route"/>
+        <text x="${((nodes[i] + nodes[i + 1]) / 2).toFixed(1)}" y="${y + 14}" text-anchor="middle" class="cap">${num(l.km, 1)}km · ${l.depart || '미확인'}→${l.arrive || '미확인'}</text>`).join('');
+      const dots = nodes.map((x, i) => `<circle cx="${x.toFixed(1)}" cy="${y}" r="${i === 1 ? 5 : 3.5}" class="${i === 1 ? 'eb-gym' : 'eb-node'}"/>`).join('');
+      return { y, nodes, svg: `<text x="10" y="${y + 4}" class="cap strong">${day.day}</text>${segs}${dots}` };
+    });
+    const names = d.days[0] ? [d.days[0].legs[0].from, ...d.days[0].legs.map(l => l.to)] : [];
+    const head = rows[0] ? names.map((n, i) => `<text x="${rows[0].nodes[i].toFixed(1)}" y="16" text-anchor="${i === 0 ? 'start' : i === names.length - 1 ? 'end' : 'middle'}" class="cap">${n}</text>`).join('') : '';
+    const ebike = `<g transform="scale(.62)"><g class="bike ebike">${bikeRider()}<rect x="-7" y="-17" width="8" height="5" rx="1.2" class="battery"/><path d="M-3.5 -16.5l-1.6 2.4h1.6l-1 2.1" class="bolt"/></g></g>`;
+    const svg = mount(el, W, H, `
+      ${head}<g transform="translate(${W - 16} 12)"><circle r="5" class="moon"/><circle cx="2.5" cy="-2" r="4.5" class="moon-cut-eb"/></g>
+      ${rows.map(r => r.svg).join('')}
+      ${rows.map((r, i) => `<g class="eb-pos eb-${i}">${ebike}</g>`).join('')}`);
+    const bikes = rows.map((r, i) => svg.querySelector(`.eb-${i}`));
+    const bikeEls = rows.map((r, i) => svg.querySelector(`.eb-${i} .bike`));
+    return {
+      duration: 3800, loop: false,
+      frame(p) {
+        rows.forEach((r, i) => {
+          // 첫 구간(0~0.45) → 지상훈련장에서 쉬어 감(0.45~0.55) → 귀가(0.55~1)
+          const n = r.nodes;
+          let x, moving = true;
+          if (p < 0.45) x = lerp(n[0], n[1], easeInOut(p / 0.45));
+          else if (p < 0.55 || n.length < 3) { x = n[1]; moving = false; }
+          else x = lerp(n[1], n[2], easeInOut((p - 0.55) / 0.45));
+          if (p >= 1) { x = n[n.length - 1]; moving = false; }
+          bikes[i].setAttribute('transform', `translate(${x.toFixed(1)} ${r.y - 3})`);
+          bikes[i].style.opacity = !moving && p > 0 && p < 1 ? 0.35 : 1;
+          bikeEls[i].classList.toggle('moving', moving && p > 0 && p < 1);
+        });
+      }
+    };
+  }
+
   /* ---------- 재생기: IntersectionObserver·일시정지·정지 화면 ---------- */
   function createScenePlayer(card, initialBuild) {
     let build = initialBuild;
@@ -627,5 +669,5 @@
     };
   }
 
-  global.SportScenes = { summarizeWeek, renderSwimScene, renderBikeScene, renderRunScene, renderTreadmillScene, renderStrengthScene, renderOtherScene, renderRestScene, renderTriathlonScene, createScenePlayer };
+  global.SportScenes = { summarizeWeek, renderSwimScene, renderBikeScene, renderRunScene, renderTreadmillScene, renderStrengthScene, renderOtherScene, renderEbikeScene, renderRestScene, renderTriathlonScene, createScenePlayer };
 })(window);

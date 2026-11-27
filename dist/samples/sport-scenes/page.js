@@ -92,6 +92,16 @@
   });
   if (otherVariants.length) cards.push({ sport: 'other', title: '기타 운동', tag: `${otherVariants.length}종`, variants: otherVariants });
 
+  /* 전기자전거 이동(미니) */
+  const eb = sum.ebike;
+  if (eb.days.length) cards.push({
+    sport: 'commute', soft: 'rest-soft', mini: true, title: '전기자전거 이동', tag: '운동 이동',
+    aria: `전기자전거 이동 장면: ${eb.days.map(x => `${x.day} ${x.legs.map(l => `${l.from}→${l.to} ${num(l.km, 1)}km`).join(', ')}`).join(' / ')}. 합계 ${num(eb.km, 1)}km, ${U.dur(eb.minutes)}.`,
+    build: el => SC.renderEbikeScene(el, eb),
+    stats: [stat('이동 거리', num(eb.km, 1), 'km'), stat('이동 시간', U.dur(eb.minutes)), stat('요일', eb.days.map(x => x.day).join('·')), stat('구간', eb.days.reduce((t, x) => t + x.legs.length, 0), '개')],
+    note: '지상훈련 왕복 전기자전거는 운동 이동으로 따로 집계하고 운동 시간에는 넣지 않아요. 시간은 출발·도착 시각 차이예요.'
+  });
+
   /* 휴식일 */
   const rest = sum.rest;
   cards.push({

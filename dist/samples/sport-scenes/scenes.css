@@ -186,6 +186,17 @@ h1 { margin: 0 0 6px; font-size: 1.7rem; letter-spacing: -.03em; }
 .steps { animation: steps-down .52s linear infinite; }
 .stair-base { stroke: #3E4A46; stroke-width: 6; stroke-linecap: round; }
 
+/* 전기자전거 이동(미니) */
+.mini .scene { height: 124px; }
+.eb-route { stroke: var(--commute); stroke-width: 3; stroke-dasharray: 1 5; stroke-linecap: round; fill: none; }
+.eb-node { fill: var(--surface); stroke: var(--commute); stroke-width: 2; }
+.eb-gym { fill: var(--other); stroke: var(--surface); stroke-width: 2; }
+.ebike .bike-c { stroke: var(--commute); }
+.battery { fill: var(--mint); }
+.bolt { fill: none; stroke: #fff; stroke-width: 1; stroke-linejoin: round; }
+.eb-pos { transition: opacity .2s; }
+.moon-cut-eb { fill: var(--soft); }
+
 /* 근력 */
 .mat { fill: color-mix(in srgb, var(--other) 35%, white); }
 .floor { stroke: var(--line); stroke-width: 2; }
