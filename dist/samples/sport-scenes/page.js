@@ -73,6 +73,25 @@
     variants: rn.indoor ? [runTread, runTrack] : [runTrack, runTread]
   });
 
+  /* 기타: 하위 유형별 변형(지상훈련·필라테스·계단 등) */
+  const otherDefs = {
+    '지상훈련': { tab: '지상훈련', aria: (ws, m) => `지상훈련 장면: 캐릭터가 스테이션 4곳을 오가며 서킷을 돌고 세트 점이 채워짐. ${ws.map(w => `${sum.dayOf(w.date)} ${w.sets || 0}세트`).join(', ')}, 합계 ${U.dur(m)}.` },
+    '필라테스': { tab: '필라테스', aria: (ws, m) => `기구 필라테스 장면: 리포머 캐리지를 밀었다 돌아오고 호흡 원이 커졌다 작아짐. ${U.dur(m)}, 평균 심박 ${ws[0].avgHr || '미확인'}.` },
+    '계단': { tab: '천국의계단', aria: (ws, m) => `천국의계단 장면: 계단이 흘러내리고 캐릭터가 제자리에서 오름. ${U.dur(m)}, 평균 심박 ${ws[0].avgHr || '미확인'}.` }
+  };
+  const otherVariants = Object.keys(sum.others).map(sub => {
+    const ws = sum.others[sub], mins = ws.reduce((t, w) => t + (w.deviceMin || 0), 0);
+    const def = otherDefs[sub] || { tab: sub, aria: () => `${sub} 장면: ${U.dur(mins)}.` };
+    const sets = ws.reduce((t, w) => t + (w.sets || 0), 0);
+    return {
+      tab: def.tab, aria: def.aria(ws, mins),
+      build: el => SC.renderOtherScene(el, { subType: sub, sessions: ws }),
+      stats: [stat('횟수', ws.length, '회'), stat('시간', U.dur(mins)), sets ? stat('세트', sets, '세트') : stat('평균 심박', ws[0].avgHr || '–', 'bpm'), stat('요일', ws.map(w => sum.dayOf(w.date)).join('·'))],
+      note: ws.map(w => `${sum.dayOf(w.date)}: ${w.memo}`).join(' / ')
+    };
+  });
+  if (otherVariants.length) cards.push({ sport: 'other', title: '기타 운동', tag: `${otherVariants.length}종`, variants: otherVariants });
+
   /* 휴식일 */
   const rest = sum.rest;
   cards.push({

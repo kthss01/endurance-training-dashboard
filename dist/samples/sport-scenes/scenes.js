@@ -14,6 +14,7 @@
   const easeOut = t => 1 - Math.pow(1 - t, 3);
   const easeInOut = t => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
   const num = (v, d = 0) => v.toLocaleString('ko-KR', { maximumFractionDigits: d, minimumFractionDigits: 0 });
+  const dayOfDate = date => '일월화수목금토'[new Date(date + 'T12:00:00+09:00').getUTCDay()];
   const mount = (el, w, h, inner) => {
     el.innerHTML = `<svg viewBox="0 0 ${w} ${h}" preserveAspectRatio="xMidYMid meet" aria-hidden="true" focusable="false">${inner}</svg>`;
     return el.firstElementChild;
@@ -47,7 +48,7 @@
     const top = `M${cx - r - 0.8} ${cy} A${r + 0.8} ${r + 0.8} 0 0 1 ${cx + r + 0.8} ${cy} Z`;
     const g = gear === 'helmet' ? `<path d="${top}" class="gear-bike"/>`
       : gear === 'cap' ? `<path d="M${cx - r} ${cy + 1} A${r} ${r} 0 0 1 ${cx + r} ${cy + 1} Z" class="gear-swim"/>`
-      : `<path d="M${cx - r} ${cy - 0.5} A${r} ${r} 0 0 1 ${cx + r} ${cy - 0.5} Z" class="hair"/><path d="M${cx - r + 0.6} ${cy - r * 0.35}H${cx + r - 0.6}" class="band-run"/>`;
+      : `<path d="M${cx - r} ${cy - 0.5} A${r} ${r} 0 0 1 ${cx + r} ${cy - 0.5} Z" class="hair"/>${gear === 'band' ? `<path d="M${cx - r + 0.6} ${cy - r * 0.35}H${cx + r - 0.6}" class="band-run"/>` : ''}`;
     return `<circle cx="${cx}" cy="${cy}" r="${r}" class="skin"/>${g}<circle cx="${cx + r * 0.45}" cy="${cy + r * 0.15}" r="${Math.max(0.9, r * 0.15)}" class="eye"/>`;
   }
   // 자전거 + 라이더(옆모습, 원점 = 바닥 접점 중앙, 오른쪽 방향)
@@ -62,10 +63,10 @@
       ${headSide(9, -41, 5.5, 'helmet')}`;
   }
   // 러너 옆모습(원점 = 발바닥)
-  function runnerSide() {
+  function runnerSide(shirt = 'run-c', gear = 'band') {
     const leg = c => `<g transform="translate(0 -15)"><g class="limb ${c}"><path d="M0 0L-3 8L-1 15" class="leg"/></g></g>`;
     const arm = c => `<g transform="translate(1 -27)"><g class="limb ${c}"><path d="M0 0L-3 6L1 10" class="arm"/></g></g>`;
-    return `<g class="far">${leg('swing-b')}${arm('swing-a')}</g><path d="M0 -15L2 -28" class="torso run-c"/>${leg('swing-a')}${arm('swing-b')}${headSide(4, -34, 5.5, 'band')}`;
+    return `<g class="far">${leg('swing-b')}${arm('swing-a')}</g><path d="M0 -15L2 -28" class="torso ${shirt}"/>${leg('swing-a')}${arm('swing-b')}${headSide(4, -34, 5.5, gear)}`;
   }
   // 수영 옆모습(원점 = 수면)
   function swimmerSide() {
@@ -337,6 +338,125 @@
     };
   }
 
+  /* ---------- 4-1. 기타: 하위 유형별 변형 ---------- */
+  // d: { subType, sessions:[workout] } — 지상훈련(서킷)·필라테스(리포머)·계단·근력
+  function renderOtherScene(el, d) {
+    if (d.subType === '지상훈련') return renderCircuitScene(el, d);
+    if (d.subType === '필라테스') return renderReformerScene(el, d);
+    if (d.subType === '계단') return renderStairScene(el, d);
+    return renderStrengthScene(el, { sets: d.sessions.reduce((t, w) => t + (w.sets || 0), 0) || 1 });
+  }
+
+  // 지상훈련: 스테이션 4곳을 오가며 세트 점이 채워짐(세션별 줄)
+  function renderCircuitScene(el, d) {
+    const STATION_MS = 1000, floorY = 142, xs = [34, 88, 142, 196];
+    const total = d.sessions.reduce((t, w) => t + (w.sets || 0), 0);
+    const icons = [
+      '<rect x="-13" y="-16" width="26" height="16" rx="3" class="st-box"/>',
+      '<rect x="-17" y="-3" width="34" height="3" rx="1.5" class="st-mat"/>',
+      '<path d="M-12 0l4-12 4 12zM4 0l4-12 4 12z" class="st-cone"/>',
+      '<circle cy="-6" r="6" class="st-kb"/><path d="M-4 -11a4 4 0 0 1 8 0" class="st-kb-h"/>'
+    ].map((ic, i) => `<g transform="translate(${xs[i]} ${floorY})">${ic}</g>`).join('');
+    let dots = '', y = 22;
+    d.sessions.forEach(w => {
+      dots += `<text x="252" y="${y}" class="cap">${dayOfDate(w.date)} · ${w.sets || 0}세트</text>`;
+      for (let k = 0; k < (w.sets || 0); k++) dots += `<circle cx="${256 + (k % 6) * 9}" cy="${y + 8 + Math.floor(k / 6) * 9}" r="3.2" class="set-dot"/>`;
+      y += 12 + Math.ceil((w.sets || 0) / 6) * 9 + 6;
+    });
+    const svg = mount(el, 320, 170, `
+      <path d="M8 ${floorY}H244" class="floor"/>${icons}
+      ${xs.map((x, i) => `<text x="${x}" y="${floorY + 18}" text-anchor="middle" class="cap">${i + 1}</text>`).join('')}
+      ${dots}
+      <text x="252" y="${Math.min(y + 16, 156)}" class="count other-c-text"><tspan class="n">0</tspan><tspan class="u">/${total} 세트</tspan></text>
+      <g class="jumper"><g class="jump-body">${runnerSide('other-c', 'none')}</g></g>`);
+    const jumper = svg.querySelector('.jumper'), body = svg.querySelector('.jump-body');
+    const dotEls = [...svg.querySelectorAll('.set-dot')], nEl = svg.querySelector('.n');
+    let lastShown = -1;
+    return {
+      duration: 3600, loop: true, staticMs: STATION_MS * 0.3,
+      frame(p, ms) {
+        const shown = p >= 1 ? total : Math.floor(easeOut(p) * total);
+        if (shown !== lastShown) { dotEls.forEach((el2, i) => el2.classList.toggle('on', i < shown)); nEl.textContent = shown; lastShown = shown; }
+        // 스테이션에서 운동(0~0.6) → 다음 스테이션으로 점프(0.6~1), 마지막에서 처음으로 돌아감
+        const ph = ms / STATION_MS, k = Math.floor(ph) % 4, f = ph - Math.floor(ph);
+        const from = xs[k], to = xs[(k + 1) % 4], back = to < from;
+        let x = from, yOff = 0, sq = 1;
+        if (f < 0.6) sq = 1 - 0.12 * Math.pow(Math.sin((f / 0.6) * Math.PI * 2), 2);
+        else { const t = (f - 0.6) / 0.4; x = lerp(from, to, easeInOut(t)); yOff = -Math.sin(Math.PI * t) * (back ? 26 : 16); }
+        const stand = k === 0 || k === 3 ? 16 : 0; // 박스·케틀벨 스테이션은 위/옆에서 서서
+        jumper.setAttribute('transform', `translate(${x.toFixed(1)} ${(floorY - (f < 0.6 && k === 0 ? stand : 0) + yOff).toFixed(1)}) scale(${back && f >= 0.6 ? -1.5 : 1.5} 1.5)`);
+        body.setAttribute('transform', `scale(1 ${sq.toFixed(3)})`);
+      }
+    };
+  }
+
+  // 필라테스: 리포머 캐리지가 스프링을 늘리며 밀려났다 돌아옴, 호흡 원
+  function renderReformerScene(el, d) {
+    const w = d.sessions[0], CYCLE = 2600, footX = 262, footY = 96, carY = 104;
+    const svg = mount(el, 320, 170, `
+      <path d="M8 156H312" class="floor"/>
+      <path d="M36 128V154M276 128V154" class="ref-leg"/>
+      <rect x="28" y="118" width="256" height="10" rx="5" class="ref-rail"/>
+      <path d="M${footX} 118V${footY - 4}" class="ref-post"/><circle cx="${footX}" cy="${footY - 4}" r="4" class="ref-knob"/>
+      <g transform="translate(34 ${carY + 6})"><g class="ref-spring"><path d="M0 0l.08 -4l.12 8l.12 -8l.12 8l.12 -8l.12 8l.12 -8l.12 8l.08 -4" class="spring" vector-effect="non-scaling-stroke"/></g></g>
+      <g class="carriage">
+        <rect x="0" y="${carY}" width="100" height="13" rx="4" class="ref-car"/>
+        <rect x="2" y="${carY - 6}" width="22" height="7" rx="3.5" class="ref-pad"/>
+        <circle cx="16" cy="${carY - 12}" r="9" class="skin"/><path d="M7 ${carY - 12}A9 9 0 0 1 25 ${carY - 12}Q16 ${carY - 18} 7 ${carY - 12}Z" class="hair"/>
+        <path d="M13 ${carY - 9}q3 2 6 0" class="mouth"/>
+        <path d="M26 ${carY - 6}H80" class="torso other-c"/>
+        <path d="M34 ${carY - 8}L48 ${carY - 3}" class="arm"/>
+      </g>
+      <path class="ref-legs leg" d="M0 0"/>
+      <g transform="translate(160 40)"><g class="breath"><circle r="18" class="breath-c"/></g></g>
+      <text x="160" y="44" text-anchor="middle" class="cap strong">호흡</text>
+      <text x="16" y="28" class="count other-c-text"><tspan class="n">0</tspan><tspan class="u"> 분</tspan></text>
+      <text x="16" y="44" class="cap">리포머 · 평균 심박 ${w.avgHr || '–'}</text>`);
+    const car = svg.querySelector('.carriage'), spring = svg.querySelector('.ref-spring'), legs = svg.querySelector('.ref-legs');
+    const nEl = svg.querySelector('.n'), baseX = 141, L1 = 32, L2 = 32;
+    return {
+      duration: 3000, loop: true, staticMs: CYCLE * 0.5,
+      frame(p, ms) {
+        nEl.textContent = Math.round((p >= 1 ? 1 : easeOut(p)) * (w.deviceMin || 0));
+        const ext = 0.5 - 0.5 * Math.cos((ms / CYCLE) * Math.PI * 2); // 0 → 1 → 0
+        const cx = baseX - 26 * ext;
+        car.setAttribute('transform', `translate(${cx.toFixed(1)} 0)`);
+        spring.setAttribute('transform', `scale(${(cx - 34).toFixed(1)} 1)`);
+        // 엉덩이 → 무릎 → 발(풋바 고정): 두 관절 다리 길이로 무릎 위치 계산
+        const hx = cx + 80, hy = carY - 6, dx = footX - 3 - hx, dy = footY - hy;
+        const D = Math.min(L1 + L2 - 0.5, Math.hypot(dx, dy)), a = Math.atan2(dy, dx);
+        const b = Math.acos(clamp((L1 * L1 + D * D - L2 * L2) / (2 * L1 * D), -1, 1));
+        const kx = hx + L1 * Math.cos(a - b), ky = hy + L1 * Math.sin(a - b);
+        legs.setAttribute('d', `M${hx.toFixed(1)} ${hy.toFixed(1)}L${kx.toFixed(1)} ${ky.toFixed(1)}L${footX - 3} ${footY}`);
+      }
+    };
+  }
+
+  // 천국의계단: 계단이 아래로 흘러내리고 캐릭터는 제자리에서 오름
+  function renderStairScene(el, d) {
+    const w = d.sessions[0], id = uid('stair'), dx = 18, dy = 11;
+    let steps = '';
+    for (let i = -1; i < 10; i++) {
+      const x = 92 + i * dx, y = 141 - i * dy;
+      steps += `<rect x="${x}" y="${y}" width="${dx + 6}" height="${dy + 2}" rx="2" class="step"/><rect x="${x}" y="${y}" width="${dx + 6}" height="3" rx="1.5" class="step-top"/>`;
+    }
+    const svg = mount(el, 320, 170, `
+      <defs><clipPath id="${id}"><path d="M96 152V141L222 64H232V152Z"/></clipPath></defs>
+      <path d="M8 156H312" class="floor"/>
+      <path d="M90 153H240" class="stair-base"/><path d="M240 153V40" class="tm-post"/><path d="M240 62L196 70" class="tm-rail"/>
+      <rect x="226" y="18" width="62" height="30" rx="7" class="tm-console"/>
+      <text x="257" y="38" text-anchor="middle" class="tm-num"><tspan class="m">0</tspan><tspan class="tm-u"> 분</tspan></text>
+      <g clip-path="url(#${id})"><g class="steps">${steps}</g></g>
+      <g transform="translate(150 108) scale(1.7)"><g class="bob" style="--side:520ms">${runnerSide('other-c', 'none')}</g></g>
+      <text x="16" y="28" class="count other-c-text"><tspan class="n">0</tspan><tspan class="u"> 분</tspan></text>
+      <text x="16" y="44" class="cap">천국의계단 · 평균 심박 ${w.avgHr || '–'}</text>`);
+    const nEl = svg.querySelector('.n'), mEl = svg.querySelector('.m');
+    return {
+      duration: 2600, loop: false,
+      frame(p) { const v = Math.round((p >= 1 ? 1 : easeOut(p)) * (w.deviceMin || 0)); nEl.textContent = v; mEl.textContent = v; }
+    };
+  }
+
   /* ---------- 5. 휴식일: 해먹과 Zzz ---------- */
   function renderRestScene(el) {
     mount(el, 320, 170, `
@@ -411,7 +531,7 @@
     const drawFinal = () => scene.frame(1, scene.staticMs != null ? scene.staticMs : scene.duration);
     const setPaused = v => card.classList.toggle('is-paused', v);
     function tick(now) {
-      elapsed += Math.min(64, now - last); last = now;
+      elapsed += clamp(now - last, 0, 64); last = now; // rAF 시각이 시작 시각보다 앞설 수 있어 음수 방지
       const p = draw();
       raf = p < 1 || scene.loop ? requestAnimationFrame(tick) : 0;
     }
@@ -507,5 +627,5 @@
     };
   }
 
-  global.SportScenes = { summarizeWeek, renderSwimScene, renderBikeScene, renderRunScene, renderTreadmillScene, renderStrengthScene, renderRestScene, renderTriathlonScene, createScenePlayer };
+  global.SportScenes = { summarizeWeek, renderSwimScene, renderBikeScene, renderRunScene, renderTreadmillScene, renderStrengthScene, renderOtherScene, renderRestScene, renderTriathlonScene, createScenePlayer };
 })(window);
