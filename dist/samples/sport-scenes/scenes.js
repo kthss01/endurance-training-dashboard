@@ -74,11 +74,13 @@
       ${headSide(4, -2, 5, 'cap')}`;
   }
   // 수영 위에서 본 모습(원점 = 몸 중심, 오른쪽 방향)
-  function swimmerTop() {
+  function swimmerTop(fins) {
     const arm = (y, c) => `<g transform="translate(4 ${y})"><g class="stroke ${c}"><rect y="-1.8" width="11" height="3.6" rx="1.8" class="skin"/></g></g>`;
-    return `<ellipse cx="-24" rx="4" ry="5" class="foam"/>
-      <g class="kick kick-a"><ellipse cx="-15" cy="-2.3" rx="5" ry="1.8" class="skin"/></g>
-      <g class="kick kick-b"><ellipse cx="-15" cy="2.3" rx="5" ry="1.8" class="skin"/></g>
+    // 오리발: 발끝에 넓은 삼각 지느러미
+    const fin = y => (fins ? `<path d="M-19 ${y - 1.6}L-29 ${y - 4.2}Q-31 ${y} -29 ${y + 4.2}L-19 ${y + 1.6}Z" class="fin"/>` : '');
+    return `<ellipse cx="${fins ? -33 : -24}" rx="4" ry="5" class="foam"/>
+      <g class="kick kick-a${fins ? ' big' : ''}">${fin(-2.3)}<ellipse cx="-15" cy="-2.3" rx="5" ry="1.8" class="skin"/></g>
+      <g class="kick kick-b${fins ? ' big' : ''}">${fin(2.3)}<ellipse cx="-15" cy="2.3" rx="5" ry="1.8" class="skin"/></g>
       <ellipse cx="-9" rx="3.6" ry="4" class="swim-dark"/><ellipse cx="-1" rx="8" ry="5.5" class="skin"/>
       ${arm(-5, 'stroke-a')}${arm(5, 'stroke-b')}<circle cx="9" r="4.6" class="gear-swim"/>`;
   }
@@ -89,33 +91,44 @@
       ${limb(-8.5, 3, 'slide-b')}${limb(8.5, 3, 'slide-a')}<circle cx="1" r="4.4" class="hair"/><circle cx="1" r="4.4" class="band-ring"/>`;
   }
 
-  /* ---------- 1. 수영: 25m 레인 ---------- */
+  /* ---------- 1. 수영: 25m / 50m 레인 (오리발 표현 포함) ---------- */
+  // d: { poolM, totalM, fins, sessions:[{ day, attendance, kind }] }
   function renderSwimScene(el, d) {
-    const id = uid('swim'), LEN_MS = 1700;
+    const id = uid('swim'), long = d.poolM >= 50, LEN_MS = long ? 3000 : 1600;
+    const wallL = 16, wallR = 244, span = wallR - wallL;
     const lengths = Math.round(d.totalM / d.poolM), trips = Math.floor(lengths / 2);
-    const perTick = Math.max(1, Math.ceil(trips / 100)), tickCount = Math.ceil(trips / perTick);
+    // 바닥 표시 1칸 = 100m (100칸을 넘으면 칸당 거리를 늘림)
+    const perTick = 100 * Math.max(1, Math.ceil(d.totalM / 100 / 100)), tickCount = Math.round(d.totalM / perTick);
     const step = (222 - 30) / 24;
     let ticks = '';
-    for (let i = 0; i < tickCount; i++) ticks += `<rect class="tick" x="${(30 + (i % 25) * step - 2.5).toFixed(1)}" y="${94 + Math.floor(i / 25) * 7}" width="5" height="4" rx="1.5"/>`;
+    for (let i = 0; i < tickCount; i++) ticks += `<rect class="tick" x="${(30 + (i % 25) * step - 2.5).toFixed(1)}" y="${98 + Math.floor(i / 25) * 7}" width="5" height="4" rx="1.5"/>`;
     let waves = '';
     for (let y = 22, r = 0; y < 160; y += 18, r++) waves += `M${-40 + (r % 2) * 20} ${y}` + ' q10 -3 20 0 t20 0'.repeat(17);
-    const badges = d.sessions.map((s, i) => {
+    // 레인 줄 5m 표시, 배영 깃발(벽에서 5m) — 50m 레인은 같은 폭에 더 촘촘하게
+    let marks = '';
+    for (let m = 5; m < d.poolM; m += 5) marks += `<circle cx="${(wallL + (m / d.poolM) * span).toFixed(1)}" cy="48" r="${m % 25 === 0 ? 2.6 : 1.5}" class="mark"/>`;
+    const fx = [wallL + (5 / d.poolM) * span, wallR - (5 / d.poolM) * span];
+    const flags = fx.map(x => `<path d="M${x.toFixed(1)} 12V158" class="flag-line"/>` + [20, 32, 132, 144].map(y => `<path d="M${(x - 3).toFixed(1)} ${y}h6l-3 5z" class="pennant"/>`).join('')).join('');
+    const ss = d.sessions.slice(0, 4);
+    const badges = ss.map((s, i) => {
       const cls = s.attendance === '참석' ? 'ok' : s.attendance === '불참' ? 'miss' : 'unknown';
       const mark = cls === 'ok' ? '✓' : cls === 'miss' ? '✕' : '?';
-      return `<g class="badge ${cls}" transform="translate(262 ${90 + i * 24})"><rect width="52" height="20" rx="10"/><text x="26" y="14" text-anchor="middle">${s.day} ${mark}</text></g>`;
+      return `<g class="badge ${cls}${s.kind === 'candidate' ? ' cand' : ''}" transform="translate(262 ${(long ? 94 : 80) + i * 20})"><rect width="52" height="17" rx="8.5"/><text x="26" y="12.5" text-anchor="middle">${s.day} ${s.short} ${mark}</text></g>`;
     }).join('');
     const svg = mount(el, 320, 170, `
       <defs><clipPath id="${id}"><rect x="10" y="12" width="240" height="146" rx="8"/></clipPath></defs>
       <rect x="6" y="8" width="248" height="154" rx="11" class="deck"/>
-      <rect x="10" y="12" width="240" height="146" rx="8" class="water"/>
+      <rect x="10" y="12" width="240" height="146" rx="8" class="water${long ? ' deep' : ''}"/>
       <g clip-path="url(#${id})"><path d="${waves}" class="shimmer"/>
-        <path d="M24 30H236M24 140H236" class="floor-line"/>${ticks}</g>
-      <path d="M10 48H250M10 122H250" class="rope"/><path d="M10 48H250M10 122H250" class="rope rope-b"/>
-      <g class="sw-pos"><g class="sw-dir">${swimmerTop()}</g></g>
-      <text x="287" y="22" text-anchor="middle" class="cap">${d.poolM}m 레인</text>
-      <text x="287" y="48" text-anchor="middle" class="count swim-c"><tspan class="n">0</tspan><tspan class="u">번</tspan></text>
-      <text x="287" y="64" text-anchor="middle" class="cap">왕복 ${trips}회</text>
-      <text x="287" y="84" text-anchor="middle" class="cap">강습</text>${badges}`);
+        <path d="M24 30H236M24 140H236" class="floor-line"/>${flags}${ticks}</g>
+      <path d="M10 48H250M10 122H250" class="rope"/><path d="M10 48H250M10 122H250" class="rope rope-b"/>${marks}
+      <text x="130" y="34" text-anchor="middle" class="cap on-water">← ${d.poolM}m →</text>
+      <g class="sw-pos"><g class="sw-dir"><g transform="scale(1.35)">${swimmerTop(d.fins)}</g></g></g>
+      <text x="287" y="20" text-anchor="middle" class="cap">${d.poolM}m 레인</text>
+      <text x="287" y="44" text-anchor="middle" class="count swim-c"><tspan class="n">0</tspan><tspan class="u">번</tspan></text>
+      <text x="287" y="58" text-anchor="middle" class="cap">왕복 ${trips}회</text>
+      ${long && d.fins ? '<g transform="translate(262 66)"><rect width="52" height="17" rx="8.5" class="fin-chip"/><text x="26" y="12.5" text-anchor="middle" class="fin-chip-t">오리발</text></g>' : ''}
+      ${badges}`);
     const nEl = svg.querySelector('.n'), pos = svg.querySelector('.sw-pos'), dir = svg.querySelector('.sw-dir');
     const tickEls = [...svg.querySelectorAll('.tick')];
     let lastShown = -1;
@@ -127,7 +140,7 @@
         const shown = p >= 1 ? tickCount : Math.floor(e * tickCount);
         if (shown !== lastShown) { tickEls.forEach((t, i) => t.classList.toggle('on', i < shown)); lastShown = shown; }
         const ph = ms / LEN_MS, leg = Math.floor(ph), f = ph - leg, right = leg % 2 === 0;
-        const x = right ? lerp(34, 214, f) : lerp(214, 34, f);
+        const x = right ? lerp(40, 220, f) : lerp(220, 40, f);
         pos.setAttribute('transform', `translate(${x.toFixed(1)} 72)`);
         dir.setAttribute('transform', right ? 'scale(1 1)' : 'scale(-1 1)');
       }
@@ -336,7 +349,8 @@
   }
 
   /* ---------- 재생기: IntersectionObserver·일시정지·정지 화면 ---------- */
-  function createScenePlayer(card, build) {
+  function createScenePlayer(card, initialBuild) {
+    let build = initialBuild;
     const el = card.querySelector('.scene');
     let scene = build(el), elapsed = 0, started = false, visible = false, raf = 0, last = 0, isStatic = false;
     const draw = () => { const p = Math.min(1, elapsed / scene.duration); scene.frame(p, elapsed); return p; };
@@ -369,7 +383,9 @@
         isStatic = v; card.classList.toggle('is-static', v);
         if (v) { stop(); card.classList.remove('is-paused'); drawFinal(); } else api.replay();
       },
-      rebuild() { scene = build(el); if (isStatic) drawFinal(); else draw(); }
+      rebuild() { scene = build(el); if (isStatic) drawFinal(); else draw(); },
+      // 같은 카드에서 변형(예: 25m↔50m)을 바꿔 다시 재생
+      setBuild(b) { build = b; scene = build(el); api.replay(); }
     };
     setPaused(true); draw();
     return api;
@@ -382,33 +398,56 @@
     const seen = new Set();
     const all = S.workouts.filter(w => { const k = w.sourceId || w.id; if (seen.has(k)) return false; seen.add(k); return true; });
     const done = all.filter(w => w.attendance === '참석');
+    const doneIds = new Set(done.map(w => w.id));
+    const kindOf = id => (S.plan.find(p => p.workoutId === id) || {}).kind || null;
     const of = s => done.filter(w => w.sport === s);
     const sum = (arr, f) => arr.reduce((t, w) => t + (f(w) || 0), 0);
     const sec = str => { const [m, s] = String(str).split(':').map(Number); return m * 60 + s; };
-    const swims = of('swim'), runs = of('run');
-    const swimKm = sum(swims, w => w.distanceKm), runKm = sum(runs, w => w.distanceKm);
+    const swimsAll = all.filter(w => w.sport === 'swim'), runs = of('run');
+    const runKm = sum(runs, w => w.distanceKm);
+    // 수영: 레인 길이별로 묶음 (불참 세션도 출석 표시용으로 포함, 거리 합계는 참석만)
+    const pools = {};
+    swimsAll.forEach(w => {
+      const len = w.poolLengthM || (pools[25] ? 25 : (all.find(x => x.sport === 'swim' && x.poolLengthM) || {}).poolLengthM) || 25;
+      const g = pools[len] || (pools[len] = { poolM: len, totalM: 0, paceNum: 0, km: 0, fins: false, finsKm: 0, minutes: 0, sessions: [] });
+      g.sessions.push({ day: dayOf(w.date), date: w.date, attendance: w.attendance, kind: kindOf(w.id), short: /강습/.test(w.name) ? '강습' : '자유', name: w.name });
+      if (w.attendance !== '참석' || w.distanceKm == null) return;
+      g.totalM += Math.round(w.distanceKm * 1000); g.km += w.distanceKm; g.minutes += w.deviceMin || 0;
+      if (w.pacePer100m) g.paceNum += sec(w.pacePer100m) * w.distanceKm;
+      if (w.fins) { g.fins = true; g.finsKm += w.distanceKm; }
+    });
+    Object.values(pools).forEach(g => { g.paceSec = g.km ? g.paceNum / g.km : null; });
     const sleepVals = S.sleep.filter(s => s.actualMin != null && days.some(x => x.date === s.wakeDate));
-    const planned = new Set(S.plan.map(p => p.date));
+    const plannedDates = new Set(S.plan.map(p => p.date));
+    // 후보(candidate)는 실제로 했을 때만 계획에 포함 — 공통 데이터 history 계산과 같은 규칙
+    const counted = S.plan.filter(p => p.kind !== 'candidate' || doneIds.has(p.workoutId));
+    const others = {};
+    of('other').forEach(w => { (others[w.subType || '기타'] = others[w.subType || '기타'] || []).push(w); });
+    const toMin = hhmm => { const [h, m] = hhmm.split(':').map(Number); return h * 60 + m; };
+    const ebikeMoves = (S.moves || []).filter(m => m.mode === '전기자전거');
+    const ebikeDays = [...new Set(ebikeMoves.map(m => m.date))].map(date => {
+      const legs = ebikeMoves.filter(m => m.date === date);
+      return { date, day: dayOf(date), legs, km: sum(legs, m => m.km), minutes: sum(legs, m => (m.depart && m.arrive ? toMin(m.arrive) - toMin(m.depart) : 0)) };
+    });
     return {
-      swim: {
-        totalM: Math.round(swimKm * 1000), poolM: (swims[0] && swims[0].poolLengthM) || 25,
-        paceSec: swimKm ? sum(swims, w => sec(w.pacePer100m) * w.distanceKm) / swimKm : null,
-        sessions: S.routine.map(r => {
-          const w = all.find(x => x.sport === 'swim' && dayOf(x.date) === r.weekday);
-          return { day: r.weekday, attendance: w ? w.attendance : '미확인', memo: w ? w.memo : null };
-        })
-      },
-      bikeOutdoor: of('bike').find(w => !w.indoor && w.elevationProfile),
-      bikeIndoor: of('bike').find(w => w.indoor && w.powerSeries),
+      swim: { pools, totalM: sum(Object.values(pools), g => g.totalM) },
+      bikes: of('bike'),
       bikeKm: sum(of('bike'), w => w.distanceKm),
-      run: { totalKm: runKm, paceSec: runKm ? sum(runs, w => sec(w.pacePerKm) * w.distanceKm) / runKm : null, count: runs.length, minutes: sum(runs, w => w.deviceMin) },
-      strength: of('other').find(w => w.subType === '근력'),
-      rest: { days: days.filter(x => !planned.has(x.date)).length, sleepAvg: sleepVals.length ? Math.round(sum(sleepVals, s => s.actualMin) / sleepVals.length) : null, sleepDays: sleepVals.length },
+      run: {
+        totalKm: runKm, paceSec: runKm ? sum(runs, w => sec(w.pacePerKm) * w.distanceKm) / runKm : null,
+        count: runs.length, minutes: sum(runs, w => w.deviceMin), indoor: runs.length > 0 && runs.every(w => w.indoor),
+        days: runs.map(w => dayOf(w.date)), unconfirmed: all.filter(w => w.sport === 'run' && w.attendance === '미확인').length
+      },
+      others,
+      strength: (others['근력'] || [])[0],
+      ebike: { days: ebikeDays, km: sum(ebikeDays, d => d.km), minutes: sum(ebikeDays, d => d.minutes) },
+      rest: { days: days.filter(x => !plannedDates.has(x.date)).length, sleepAvg: sleepVals.length ? Math.round(sum(sleepVals, s => s.actualMin) / sleepVals.length) : null, sleepDays: sleepVals.length },
       tri: {
-        minutes: { swim: sum(swims, w => w.deviceMin), bike: sum(of('bike'), w => w.deviceMin), run: sum(runs, w => w.deviceMin) },
+        minutes: { swim: sum(of('swim'), w => w.deviceMin), bike: sum(of('bike'), w => w.deviceMin), run: sum(runs, w => w.deviceMin) },
         otherMin: sum(of('other'), w => w.deviceMin),
-        planned: S.plan.length,
-        done: S.plan.filter(p => p.workoutId && done.some(w => w.id === p.workoutId)).length
+        planned: counted.length,
+        done: counted.filter(p => p.workoutId && doneIds.has(p.workoutId)).length,
+        unconfirmed: S.plan.filter(p => p.workoutId && (all.find(w => w.id === p.workoutId) || {}).attendance === '미확인').length
       },
       dayOf
     };
