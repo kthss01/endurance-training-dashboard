@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>일간 타임라인 · 생활 기록</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;700&family=Noto+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../shared/tokens.css">
+  <link rel="stylesheet" href="daily.css">
+</head>
+<body>
+  <main class="page">
+    <header class="page-head">
+      <a class="back" href="../">← 샘플 모음</a>
+      <p class="eyebrow">DESIGN SAMPLE · 합성 데이터</p>
+      <h1>일간 타임라인 · 생활 기록</h1>
+      <p class="lead">기상부터 취침까지 하루 흐름과 수면·체중·이동 기록을 한 화면에 모았습니다. 시각이 확인되지 않은 기록은 추정하지 않고 따로 모아 두며, 주말 점검 때 빠진 값을 표에서 바로 찾을 수 있습니다.</p>
+      <div class="meta">
+        <span class="pill">주간 <b id="week-label"></b></span>
+        <span class="pill">Asia/Seoul · 월–일</span>
+        <span class="pill pill-off" title="실제 Google 문서·시트, Garmin, Strava와 연결되어 있지 않습니다">외부 기록 연결 안 됨 · 샘플 데이터</span>
+      </div>
+    </header>
+
+    <!-- 일간 타임라인 -->
+    <section class="card timeline-card" aria-labelledby="tl-title">
+      <div class="card-head">
+        <div>
+          <p class="kicker">일간 타임라인</p>
+          <h2 id="tl-title">하루 흐름</h2>
+        </div>
+        <dl class="day-stats" id="day-stats"></dl>
+      </div>
+
+      <div class="day-picker" id="day-picker" role="group" aria-label="요일 선택"></div>
+
+      <h3 class="sub-title">운영 기준 순서 <span class="muted">기상 → 수영장 도착 → 운동 → 회사 도착 → 식사 → 퇴근 → 취침</span></h3>
+      <ol class="order-strip" id="order-strip"></ol>
+
+      <ul class="legend tl-legend" aria-label="타임라인 범례">
+        <li><i class="sw sw-bar" style="--c: var(--swim)"></i><i class="sw sw-bar" style="--c: var(--bike)"></i><i class="sw sw-bar" style="--c: var(--run)"></i><i class="sw sw-bar" style="--c: var(--other)"></i>운동(수영·라이딩·러닝·기타)</li>
+        <li><i class="sw sw-planned"></i>예정(실제 시각 아님)</li>
+        <li><i class="sw sw-bar" style="--c: var(--commute)"></i>출퇴근</li>
+        <li><i class="sw sw-dot" style="--c: var(--meal)"></i>식사 <i class="sw sw-dot sw-fuel"></i>보급</li>
+        <li><i class="sw sw-dot" style="--c: var(--sleep)"></i>기상 <i class="sw sw-ring"></i>취침 <i class="sw sw-diamond"></i>체중</li>
+        <li><i class="sw sw-night"></i>수면 시간대</li>
+      </ul>
+
+      <div class="chart tl-chart" id="tl-chart"></div>
+
+      <div class="tl-bottom">
+        <section class="untimed" aria-labelledby="untimed-title">
+          <h3 id="untimed-title">시각 미확인 · 시각 없는 기록</h3>
+          <p class="hint">시각을 추정해 타임라인에 올리지 않고 이곳에 둡니다.</p>
+          <ul class="chip-list" id="untimed-list"></ul>
+        </section>
+        <section class="checks" id="checks" aria-labelledby="checks-title">
+          <h3 id="checks-title">확인 필요</h3>
+          <p class="hint">기록 순서가 어긋나 보이는 항목입니다. 값은 바꾸지 않고 표시만 합니다.</p>
+          <ul class="check-list" id="check-list"></ul>
+        </section>
+      </div>
+
+      <details class="tl-list">
+        <summary>시간순 목록으로 보기</summary>
+        <ol id="tl-list"></ol>
+      </details>
+    </section>
+
+    <div class="grid">
+      <!-- 수면 밴드 -->
+      <section class="card span-2" aria-labelledby="sleep-title">
+        <div class="card-head">
+          <div>
+            <p class="kicker">수면 밴드 · 기상일 기준</p>
+            <h2 id="sleep-title">언제, 얼마나 잤나</h2>
+          </div>
+        </div>
+        <dl class="stat-row" id="sleep-stats"></dl>
+        <ul class="legend" aria-label="수면 밴드 범례">
+          <li><i class="sw sw-span"></i>수면 구간(시작~기상)</li>
+          <li><i class="sw sw-bar" style="--c: var(--sleep)"></i>실제 수면 길이</li>
+          <li><i class="sw sw-dot" style="--c: var(--sleep)"></i>기상</li>
+          <li><i class="sw sw-unknown"></i>시작 미확인(기상만 기록)</li>
+        </ul>
+        <div class="chart" id="sleep-chart"></div>
+        <p class="caption">진한 막대는 실제 수면 <b>길이</b>만 나타냅니다. 중간에 깬 시각은 기록하지 않으므로 위치는 의미가 없습니다. 각 줄은 기상일에 표시합니다(월요일 줄 = 일요일 밤~월요일 아침).</p>
+      </section>
+
+      <!-- 체중 -->
+      <section class="card" aria-labelledby="weight-title">
+        <div class="card-head">
+          <div>
+            <p class="kicker">체중</p>
+            <h2 id="weight-title">측정한 날만</h2>
+          </div>
+        </div>
+        <dl class="stat-row" id="weight-stats"></dl>
+        <div class="chart" id="weight-chart"></div>
+        <p class="caption" id="weight-caption"></p>
+      </section>
+
+      <!-- 이동 거리 -->
+      <section class="card" aria-labelledby="dist-title">
+        <div class="card-head">
+          <div>
+            <p class="kicker">이동 거리 · 출퇴근 + 운동 이동</p>
+            <h2 id="dist-title">이번 주 이동</h2>
+          </div>
+        </div>
+        <dl class="stat-row" id="dist-stats"></dl>
+        <div class="chart" id="dist-bar"></div>
+        <ul class="mode-list" id="dist-modes"></ul>
+        <div class="chart" id="dist-days"></div>
+        <div class="rule-box" id="dist-rule"></div>
+      </section>
+
+      <!-- 데이터 완전성 -->
+      <section class="card span-2" aria-labelledby="cc-title">
+        <div class="card-head">
+          <div>
+            <p class="kicker">데이터 완전성 · 주말 점검용</p>
+            <h2 id="cc-title">빠진 값 찾기</h2>
+          </div>
+          <p class="cc-total" id="cc-total"></p>
+        </div>
+        <ul class="legend" aria-label="완전성 범례">
+          <li><i class="cc-key cc-ok">✓</i>기록됨</li>
+          <li><i class="cc-key cc-partial">!</i>일부 미확인</li>
+          <li><i class="cc-key cc-missing">?</i>미확인(기록 없음)</li>
+          <li><i class="cc-key cc-none">–</i>없음(기록할 대상 없음)</li>
+        </ul>
+        <div class="cc-wrap">
+          <table class="cc-table" id="cc-table"></table>
+          <div class="cc-gaps">
+            <h3>빠진 값 목록</h3>
+            <ol id="cc-gaps"></ol>
+          </div>
+        </div>
+        <p class="caption">“없음”은 주말 출퇴근, 측정하지 않은 체중, 계획 없는 날처럼 기록할 대상이 없는 경우입니다. 칸을 누르면 그날 타임라인으로 이동합니다.</p>
+      </section>
+    </div>
+
+    <footer class="foot">
+      합성 데이터(2026-11-30 ~ 12-06)입니다. 실제 개인 기록·업무 내용은 포함하지 않습니다.
+      공통 리소스 <code>../shared/tokens.css</code> · <code>../shared/sample-data.js</code>
+    </footer>
+  </main>
+
+  <div class="tip" id="tip" role="tooltip" hidden></div>
+  <noscript><p class="page">이 샘플은 JavaScript로 차트를 그립니다.</p></noscript>
+
+  <script src="../shared/sample-data.js"></script>
+  <script src="daily.js"></script>
+</body>
+</html>
