@@ -164,7 +164,7 @@
       samples = spline([[left, pts[0][1]], ...pts, [right, pts[n - 1][1]]], 8);
       const ay = (base - hOf(avg)).toFixed(1);
       extra = `<rect x="0" y="${base}" width="${W}" height="20" class="ground"/>
-        <path d="M${left} ${ay}H${right}" class="avg-line"/><text x="${right - 4}" y="${Number(ay) + 11}" text-anchor="end" class="cap on-bar">평균선 ${avg}W</text>`;
+        <path d="M${left} ${ay}H${right}" class="avg-line"/><text x="${left + 4}" y="${Number(ay) - 4}" class="cap on-bar">평균선 ${avg}W</text>`;
     } else {
       const pts = series.map((v, i) => [left + (i * (right - left)) / (n - 1), base - 6 - ((v - min) / (max - min)) * (base - 6 - top)]);
       samples = spline(pts, 10);
@@ -487,13 +487,22 @@
     for (let x = x0 - 24; x < x1 + 24; x += 12) waves += `M${x.toFixed(1)} ${top} q3 -4 6 0 t6 0`;
     let dots = '';
     for (let x = x2 + 8, k = 0; x < x3 - 4; x += 11, k++) dots += `<circle cx="${x.toFixed(1)}" cy="${top + 10 + ((k * 7) % 24)}" r="1.4" class="dirt"/>`;
-    const label = (xa, xb, name, min, cls) => `<text x="${((xa + xb) / 2).toFixed(1)}" y="156" text-anchor="middle" class="seg-name ${cls}">${name}</text><text x="${((xa + xb) / 2).toFixed(1)}" y="169" text-anchor="middle" class="cap">${global.SAMPLE_UTIL.dur(min)}</text>`;
+    // 구간 이름·시간: 폭이 넉넉하면 한 줄, 좁으면 두 줄
+    const label = (xa, xb, name, min, cls) => {
+      const cx = ((xa + xb) / 2).toFixed(1), t = global.SAMPLE_UTIL.dur(min);
+      return xb - xa >= 96
+        ? `<text x="${cx}" y="160" text-anchor="middle" class="seg-name ${cls}">${name} <tspan class="seg-time">${t}</tspan></text>`
+        : `<text x="${cx}" y="156" text-anchor="middle" class="seg-name ${cls}">${name}</text><text x="${cx}" y="168" text-anchor="middle" class="cap">${t}</text>`;
+    };
+    // 진행 막대 위 세션 구분 눈금
+    let sticks = '';
+    for (let i = 1; i < d.planned; i++) sticks += `<path d="M${(pad + ((W - 2 * pad) * i) / d.planned).toFixed(1)} 28v6" class="prog-tick"/>`;
     const svg = mount(el, W, H, `
       <defs><clipPath id="${id}"><rect x="${x0}" y="${top - 6}" width="${(x1 - x0).toFixed(1)}" height="${bot - top + 6}"/></clipPath></defs>
       <text x="${pad}" y="20" class="cap strong">주간 진행률</text>
       <text x="${W - pad}" y="20" text-anchor="end" class="cap strong"><tspan class="n">0</tspan>/${d.planned} 세션 · <tspan class="pct">0</tspan>%</text>
       <rect x="${pad}" y="28" width="${W - 2 * pad}" height="6" rx="3" class="prog-track"/>
-      <g transform="translate(${pad} 28)"><rect width="${W - 2 * pad}" height="6" rx="3" class="prog-fill"/></g>
+      <g transform="translate(${pad} 28)"><rect width="${W - 2 * pad}" height="6" rx="3" class="prog-fill"/></g>${sticks}
       <rect x="${x0}" y="${top}" width="${(x1 - x0).toFixed(1)}" height="${bot - top}" class="sea"/>
       <g clip-path="url(#${id})"><path d="${waves}" class="wave"/></g>
       <rect x="${x1.toFixed(1)}" y="${top}" width="${(x2 - x1).toFixed(1)}" height="${bot - top}" class="road"/>
@@ -503,7 +512,7 @@
       <text x="${x2.toFixed(1)}" y="${top - 30}" text-anchor="middle" class="cap">T2</text><path d="M${x2.toFixed(1)} ${top - 26}V${top}" class="post"/>
       <path d="M${x3 - 3} ${top}V${top - 40}" class="pole"/><path d="M${x3 - 3} ${top - 40}h-12v9h12" class="finish"/>
       ${label(x0, x1, '수영', swim, 'swim-t')}${label(x1, x2, '라이딩', bike, 'bike-t')}${label(x2, x3, '러닝', run, 'run-t')}
-      <g class="tri-pos"><g class="sp sp-swim">${swimmerSide()}</g><g class="sp sp-bike"><g transform="scale(.8)"><g class="bike">${bikeRider()}</g></g></g><g class="sp sp-run">${runnerSide()}</g></g>`);
+      <g class="tri-pos"><g transform="scale(1.2)"><g class="sp sp-swim">${swimmerSide()}</g><g class="sp sp-bike"><g transform="scale(.8)"><g class="bike">${bikeRider()}</g></g></g><g class="sp sp-run">${runnerSide()}</g></g></g>`);
     const pos = svg.querySelector('.tri-pos'), fill = svg.querySelector('.prog-fill');
     const sp = { swim: svg.querySelector('.sp-swim'), bike: svg.querySelector('.sp-bike'), run: svg.querySelector('.sp-run') };
     const bikeEl = svg.querySelector('.sp-bike .bike'), nEl = svg.querySelector('.n'), pctEl = svg.querySelector('.pct');

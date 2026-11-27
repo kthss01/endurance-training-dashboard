@@ -237,6 +237,8 @@ h1 { margin: 0 0 6px; font-size: 1.7rem; letter-spacing: -.03em; }
 .dirt { fill: var(--run); opacity: .5; }
 .post { stroke: var(--muted); stroke-width: 1.2; stroke-dasharray: 2 2; }
 .finish { fill: var(--ink); }
+.prog-tick { stroke: var(--surface); stroke-width: 1.5; }
+.seg-time { font-weight: 500; fill: var(--muted); }
 .seg-name { font-family: var(--font); font-weight: 700; font-size: 10.5px; }
 .swim-t { fill: color-mix(in srgb, var(--swim) 80%, black); }
 .bike-t { fill: color-mix(in srgb, var(--bike) 65%, black); }
