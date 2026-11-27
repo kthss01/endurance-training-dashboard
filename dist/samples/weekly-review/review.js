@@ -373,6 +373,22 @@
     const beds = sleepRows.filter(s => s.start);
     const bedRel = s => { const m = toMinOfDay(s.start); return m < 720 ? m + 1440 : m; }; // 자정 넘김 보정
     const latest = beds.reduce((a, b) => (bedRel(b) > bedRel(a) ? b : a), beds[0]);
+
+    // 수면 밴드: 21:00(0%) ~ 다음 날 09:00(100%)
+    const B0 = 21 * 60, BW = 12 * 60, pos = rel => Math.max(0, Math.min(100, (rel - B0) / BW * 100));
+    const wakeRel = s => toMinOfDay(s.wake) + 1440;
+    const avgWakeRel = wakes.length ? sum(sleepRows.filter(s => s.wake), wakeRel) / wakes.length : null;
+    $('sleepBand').innerHTML = `<div class="band-axis"><span></span><div>${[21, 0, 3, 6, 9].map((h, i) => `<i style="left:${i * 25}%">${String(h).padStart(2, '0')}:00</i>`).join('')}</div></div>` +
+      days.map(d => {
+        const s = sleepRows.find(r => r.wakeDate === d.date), rt = routineTime[d.day];
+        let seg = '';
+        if (s && s.start && s.wake) seg = `<span class="band-seg ${s === latest ? 'late' : ''}" style="left:${pos(bedRel(s))}%;width:${pos(wakeRel(s)) - pos(bedRel(s))}%" tabindex="0" data-tip="${esc(`${d.day} 기상일 · ${U.hhmm(s.start)} → ${U.hhmm(s.wake)}\n간격 ${U.dur(wakeRel(s) - bedRel(s))} · 실제 수면 ${U.dur(s.actualMin)}`)}"><b>${U.hhmm(s.start)}</b><b>${U.hhmm(s.wake)}</b></span>`;
+        else if (s && s.wake) seg = `<span class="band-wake" style="left:${pos(wakeRel(s))}%" tabindex="0" data-tip="${d.day} 기상 ${U.hhmm(s.wake)} · 취침·실제 수면 미기록"></span><span class="band-na" style="left:${Math.max(0, pos(wakeRel(s)) - 30)}%">취침 미기록</span>`;
+        const rmk = rt ? `<span class="band-rt" style="left:${pos(toMinOfDay(rt.time) + 1440)}%" title="${esc(rt.name)} ${rt.time}"></span>` : '';
+        return `<div class="band-row"><span class="band-d"><b>${d.day}</b></span><div class="band-track"><span class="band-mid"></span>${rmk}${seg}</div></div>`;
+      }).join('') +
+      (avgWakeRel ? `<div class="band-avg"><span></span><div><i style="left:${pos(avgWakeRel)}%"></i></div></div>` : '') +
+      `<div class="legend-inline"><span><i style="background:var(--sleep)"></i>취침~기상</span><span><i class="band-rt-key"></i>오전 첫 루틴 시각</span><span><i class="line" style="border-top-style:dashed"></i>평균 기상</span></div>`;
     $('recoveryStats').innerHTML = [
       { k: '평균 실제 수면', v: durHtml(Math.round(sleepAvg)), s: `자료 있는 날 ${sleepKnown.length}/7 · 지난주 ${prev ? U.dur(prev.sleepAvgMin) : '–'}` },
       { k: '평균 기상 시각', v: `${String(Math.floor(wAvg / 60)).padStart(2, '0')}:${String(Math.round(wAvg % 60)).padStart(2, '0')}`, s: `기상 시각 있는 날 ${wakes.length}/7` },
@@ -454,25 +470,54 @@
   (function observeInterpret() {
     // 관찰: 기록에서 뽑은 사실. tags는 패턴 문장과 연결할 때 쓰는 낱말
     const obs = [];
-    const minS = sleepKnown.reduce((a, b) => (b.actualMin < a.actualMin ? b : a));
-    obs.push({ day: minS.wakeDate, kind: 'sleep', c: 'sleep', ic: 'rest', text: `${dow(minS.wakeDate)}요일 기상 · 실제 수면 ${U.dur(minS.actualMin)} (주 최단)`, src: `수면 · ${U.hhmm(minS.start)} → ${U.hhmm(minS.wake)}`, tags: ['수면'] });
+    const bedRel = s => { const m = toMinOfDay(s.start); return m < 720 ? m + 1440 : m; };
+    // 수면: 가장 늦은 취침, 가장 긴 수면 (기상일 기준)
+    const beds = sleepRows.filter(s => s.start);
+    if (beds.length) {
+      const late = beds.reduce((a, b) => (bedRel(b) > bedRel(a) ? b : a));
+      obs.push({ day: late.wakeDate, kind: 'sleep', c: 'sleep', ic: 'rest', text: `${dow(late.wakeDate)}요일 기상 · 취침 ${U.hhmm(late.start)}(주 가장 늦음), 실제 수면 ${U.dur(late.actualMin)}`, src: `수면 · ${late.source}`, tags: ['취침', '수면'] });
+    }
+    if (sleepKnown.length) {
+      const long = sleepKnown.reduce((a, b) => (b.actualMin > a.actualMin ? b : a));
+      obs.push({ day: long.wakeDate, kind: 'sleep-long', c: 'sleep', ic: 'rest', text: `${dow(long.wakeDate)}요일 기상 · 실제 수면 ${U.dur(long.actualMin)} (주 최장)`, src: `수면 · ${U.hhmm(long.start)} → ${U.hhmm(long.wake)}`, tags: ['수면'] });
+    }
+    // 늦은 식사(22시 이후)
+    meals.filter(m => m.time && toMinOfDay(m.time) >= 22 * 60).forEach(m =>
+      obs.push({ day: m.date, kind: 'meal', c: 'meal', ic: 'q', text: `${dow(m.date)}요일 ${m.time} ${m.meal} · ${m.food}`, src: `식단 · ${U.ratingLabel[m.rating] || '미평가'}`, tags: ['야식', '늦은'] }));
+    // 불참 + 그날 기상 시각과 예정 시각
     workouts.filter(w => w.attendance === '불참').forEach(w => {
-      obs.push({ day: w.date, kind: 'missed', c: w.sport, ic: w.sport, text: `${dow(w.date)}요일 ${w.name} 불참`, src: `운동 · 메모 "${w.memo}"`, tags: ['강습', '불참'] });
-      const s = sleepRows.find(r => r.wakeDate === w.date), rt = routineTime[dow(w.date)];
+      obs.push({ day: w.date, kind: 'missed', c: w.sport, ic: w.sport, text: `${dow(w.date)}요일 ${w.name} 불참`, src: `운동 · 메모 "${w.memo}"`, tags: ['강습', '불참', w.name] });
+      const s = sleepRows.find(r => r.wakeDate === w.date), rt = S.routine.find(r => r.weekday === dow(w.date) && r.name === w.name);
       if (s && s.wake && rt) obs.push({ day: w.date, kind: 'wake', c: 'sleep', ic: 'rest', text: `${dow(w.date)}요일 기상 ${U.hhmm(s.wake)} · ${rt.name} 예정 ${rt.time}`, src: '수면 · 주간 루틴', tags: ['강습'] });
     });
+    // 핵심 세션 수행(참석) 사실
+    plan.filter(p => p.key && isDone(p)).forEach(p => {
+      const w = p.w;
+      obs.push({ day: p.date, kind: 'key', c: p.sport, ic: p.sport, text: `${dow(p.date)}요일 ${w.name} ${U.dur(minOf(w))} · 참석`, src: `운동 · ${w.source}${w.arrive ? ` · 도착 ${U.hhmm(w.arrive)}` : ''}`, tags: [w.name, w.subType, '참석'].filter(Boolean) });
+    });
+    // 운동 이동: 날짜·수단별 합계
+    const moves = S.moves.filter(m => m.date >= S.week.start && m.date <= S.week.end);
+    [...new Set(moves.map(m => m.date + '|' + m.mode))].forEach(k => {
+      const [d, mode] = k.split('|'), ms = moves.filter(m => m.date === d && m.mode === mode);
+      const t = sum(ms, m => (m.depart && m.arrive ? toMinOfDay(m.arrive) - toMinOfDay(m.depart) : 0));
+      obs.push({ day: d, kind: 'move', c: 'rest', ic: 'bike', text: `${dow(d)}요일 ${mode} 이동 ${ms.length}회 · ${sum(ms, m => m.km).toFixed(1)}km · ${U.dur(t)}`, src: `이동 · ${ms.map(m => `${m.from}→${m.to}`).join(', ')}`, tags: [mode, '이동'] });
+    });
+    // 보급
     const fuels = meals.filter(m => m.meal === '보급' && m.workoutId);
     [...new Set(fuels.map(f => f.workoutId))].forEach(id => {
       const w = wById[id], fs = fuels.filter(f => f.workoutId === id), g = sum(fs, f => f.carbsG);
-      obs.push({ day: w.date, kind: 'fuel', c: w.sport, ic: w.sport, text: `${dow(w.date)}요일 ${w.name} ${U.dur(minOf(w))} · 보급 ${g}g → 시간당 약 ${Math.round(g / (minOf(w) / 60))}g`, src: `식단(보급) · 속 상태 "${[...new Set(fs.map(f => f.gut))].join(', ')}"`, tags: ['탄수화물', '보급', label(w.sport)] });
+      obs.push({ day: w.date, kind: 'fuel', c: w.sport, ic: w.sport, text: `${dow(w.date)}요일 ${w.name} ${U.dur(minOf(w))} · 보급 ${g}g → 시간당 약 ${Math.round(g / (minOf(w) / 60))}g`, src: `식단(보급) · 속 상태 "${[...new Set(fs.map(f => f.gut))].join(', ')}"`, tags: ['탄수화물', '보급'] });
     });
-    plan.filter(p => p.status === 'unknown').forEach(p => {
-      obs.push({ day: p.date, kind: 'unknown', c: p.sport, ic: p.sport, text: `${dow(p.date)}요일 ${p.title}(계획 ${U.dur(p.plannedMin)}) · 운동 기록 없음`, src: '계획 · 운동 행 미연결', tags: p.title.split(/\s+/) });
-      attended.filter(w => w.date === p.date).forEach(w => obs.push({ day: w.date, kind: 'same-day', c: w.sport, ic: w.sport, text: `${dow(w.date)}요일 ${w.name} ${U.dur(minOf(w))}`, src: `운동 · 메모 "${w.memo}"`, tags: [label(w.sport), w.indoor ? '실내' : ''].filter(Boolean) }));
-    });
+    // 기록 없음·확인 전
+    plan.filter(p => p.status === 'unknown').forEach(p =>
+      obs.push({ day: p.date, kind: 'unknown', c: p.sport, ic: p.sport, text: `${dow(p.date)}요일 ${p.time || ''} ${p.title}(계획 ${U.dur(p.plannedMin)}) · 운동 기록 없음`, src: '계획 · 운동 행 미연결', tags: p.title.split(/\s+/) }));
+    plan.filter(p => p.status === 'unconfirmed').forEach(p =>
+      obs.push({ day: p.date, kind: 'unconfirmed', c: p.sport, ic: p.sport, text: `${dow(p.date)}요일 ${p.title} · 참석 상태 미확인`, src: `운동 · 메모 "${p.w ? p.w.memo : ''}"`, tags: [p.title, '미확인'] }));
     obs.forEach((o, i) => { o.id = 'ob' + i; });
 
-    const pats = S.weeklyReview.patterns.map((t, i) => ({ t, i, links: obs.filter(o => t.includes(dow(o.day) + '요일') && o.tags.some(tag => t.includes(tag))) }));
+    // 패턴 문장에 언급된 요일: '목요일', '화·목', '토·일' 형태 모두 인식
+    const daysIn = t => [...'월화수목금토일'].filter(c => new RegExp(`${c}요일|${c}·|·${c}(?=[\\s요]|$)`).test(t));
+    const pats = S.weeklyReview.patterns.map((t, i) => { const ds = daysIn(t); return { t, i, links: obs.filter(o => ds.includes(dow(o.day)) && o.tags.some(tag => t.includes(tag))) }; });
     const used = new Set(pats.flatMap(p => p.links.map(o => o.id)));
     const obsCard = o => `<div class="obs ${used.has(o.id) ? '' : 'orphan'}" id="${o.id}" style="${sportVars(o.c)}"><span class="oi-ic">${icon(o.ic, '')}</span>${esc(o.text)}<span class="src">${esc(o.src)}</span></div>`;
     const interp = p => { const [a, b] = p.t.split('→').map(s => s.trim()); return `<div class="interp" id="ip${p.i}" tabindex="0" data-links="${p.links.map(o => o.id).join(' ')}"><span class="k">해석 ${p.i + 1} · 주간 점검</span><p>${esc(a)}${b ? `<span class="arrow">→</span>${esc(b)}` : ''}</p><span class="ev">근거 관찰 ${p.links.length}개</span></div>`; };
@@ -507,6 +552,12 @@
       if (!bar || !chip) return;
       const b = bar.getBoundingClientRect(), c = chip.getBoundingClientRect();
       const x1 = b.left + b.width / 2 - sr.left, y1 = b.top - sr.top - 16, x2 = c.left + c.width / 2 - sr.left, y2 = c.top - sr.top - 2;
+      if (Math.abs(x2 - x1) < 4) {
+        // 같은 요일: 막대 옆으로 휘는 괄호 화살표 (오른쪽 공간이 없으면 왼쪽)
+        const dir = x1 + 60 > sr.width ? -1 : 1, bx = x1 + dir * Math.min(34, b.width / 2 + 14), my = (y1 + y2) / 2;
+        a += `<path d="M${x1 + dir * 8},${y1 + 14} C${bx},${y1 + 14} ${bx},${y2 - 6} ${x2 + dir * 6},${y2 + 4}" marker-end="url(#arrowHead)"/><rect class="arc-bg" x="${bx - 26}" y="${my - 9}" width="52" height="16" rx="8"/><text x="${bx}" y="${my + 3}" text-anchor="middle">해석 ${pt.i + 1}</text>`;
+        return;
+      }
       const cy = Math.min(y1, 0) - 10;
       a += `<path d="M${x1},${y1} C${x1},${cy} ${x2},${cy} ${x2},${y2}" marker-end="url(#arrowHead)"/><rect class="arc-bg" x="${(x1 + x2) / 2 - 26}" y="${cy + 2}" width="52" height="16" rx="8"/><text x="${(x1 + x2) / 2}" y="${cy + 14}" text-anchor="middle">해석 ${pt.i + 1}</text>`;
     });

@@ -334,6 +334,34 @@ main { position: relative; z-index: 1; max-width: 1120px; margin: 0 auto; paddin
   .chip svg { width: 15px; height: 15px; }
 }
 
+/* 수면 밴드 */
+.band { position: relative; }
+.band-axis, .band-row, .band-avg { display: grid; grid-template-columns: 30px 1fr; gap: 6px; align-items: center; }
+.band-axis > div { position: relative; height: 16px; }
+.band-axis i { position: absolute; transform: translateX(-50%); font-style: normal; font-size: .64rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.band-axis i:first-child { transform: none; }
+.band-axis i:last-child { transform: translateX(-100%); }
+.band-row { height: 30px; }
+.band-d { font-size: .78rem; }
+.band-track { position: relative; height: 22px; border-radius: 6px; background: var(--bg); }
+.band-mid { position: absolute; left: 25%; top: -4px; bottom: -4px; border-left: 1.5px solid var(--line); }
+.band-seg {
+  position: absolute; top: 2px; bottom: 2px; border-radius: 6px; background: var(--sleep); color: #fff;
+  display: flex; justify-content: space-between; align-items: center; padding: 0 5px; font-size: .62rem; overflow: hidden;
+  transform-origin: left; transition: transform .7s cubic-bezier(.2,.7,.2,1);
+}
+.band-seg b { font-weight: 700; white-space: nowrap; }
+.band-seg.late { box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--meal); }
+.sec:not(.in) .band-seg { transform: scaleX(0); }
+.band-wake { position: absolute; top: 2px; bottom: 2px; width: 4px; margin-left: -2px; border-radius: 2px; background: var(--sleep); }
+.band-na { position: absolute; top: 3px; font-size: .62rem; color: var(--muted); border: 1px dashed var(--unknown); border-radius: 5px; padding: 0 5px; background: var(--surface); }
+.band-rt { position: absolute; top: -3px; bottom: -3px; border-left: 2px solid var(--swim); opacity: .8; }
+.band-rt-key { width: 0 !important; height: 12px !important; border-left: 2px solid var(--swim); border-radius: 0 !important; }
+.band-avg { position: absolute; left: 0; right: 0; top: 16px; bottom: 26px; pointer-events: none; }
+.band-avg > div { position: relative; height: 100%; }
+.band-avg i { position: absolute; top: 0; bottom: 0; border-left: 2px dashed var(--sidebar); opacity: .6; }
+@media (max-width: 719px) { .band-seg b:first-child { display: none; } .band-seg { justify-content: flex-end; } }
+
 .mini-stats { display: grid; gap: 10px; grid-template-columns: repeat(2, 1fr); }
 @media (min-width: 720px) { .mini-stats { grid-template-columns: repeat(4, 1fr); } }
 .mini { background: var(--surface); border-radius: 14px; box-shadow: var(--shadow); padding: 12px 14px; }
