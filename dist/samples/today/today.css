@@ -245,6 +245,32 @@ a { color: inherit; }
 .wk.unrecorded .status-pill { background: #EEF3F1; color: var(--muted); }
 .wk-note { margin: 0; font-size: .84rem; color: var(--muted); }
 
+/* 예정 줄과 배지 (기본/변경/후보) */
+.plan-line { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin: 0 0 10px; font-size: .78rem; color: var(--muted); }
+.plan-line b { color: var(--ink); }
+.kind { padding: 2px 7px; border-radius: 6px; font-size: .68rem; font-weight: 700; border: 1.5px solid var(--line); color: var(--muted); background: #fff; }
+.kind.k-base { color: var(--mint-strong); border-color: #A9DCCB; background: #EAF8F2; }
+.kind.k-change { color: #B4541F; border-color: #F3C98A; background: var(--meal-soft); }
+.kind.k-candidate { color: var(--c); border-style: dashed; border-color: var(--c); }
+.wk.skipped { background: transparent; border: 1.5px dashed var(--line); box-shadow: none; opacity: .75; }
+.wk.skipped .wk-head { background: transparent; color: var(--muted); }
+.wk.skipped .wk-icon { background: var(--soft); color: var(--c); }
+.wk.skipped .status-pill { background: #F4F7F6; color: var(--muted); }
+.wk.skipped .wk-body { padding-top: 0; }
+.wk.pending { background: #fff; border: 2px dashed var(--c); box-shadow: none; }
+.wk.pending .wk-head { background: var(--soft); color: var(--ink); }
+.wk.pending .wk-icon { background: #fff; color: var(--c); }
+
+/* 운동 이동 */
+.moves { list-style: none; margin: 0; padding: 0; }
+.move { display: flex; align-items: center; gap: 10px; min-height: 48px; border-top: 1px dashed var(--line); padding: 6px 0; }
+.move:first-child { border-top: 0; }
+.move > .ic { color: var(--commute); }
+.mv-body { flex: 1; min-width: 0; font-size: .84rem; display: flex; flex-direction: column; }
+.mv-sub { font-size: .72rem; color: var(--muted); }
+.mv-time { font-weight: 700; font-size: .9rem; white-space: nowrap; }
+.mv-time .sep { color: var(--muted); font-weight: 400; margin: 0 2px; }
+
 .empty { text-align: center; color: var(--muted); font-size: .86rem; padding: 18px 12px; }
 
 /* ── 식사 ──────────────────────────────────────────────── */

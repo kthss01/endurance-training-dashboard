@@ -28,6 +28,8 @@
   const icon = (id, cls = '') => `<svg class="ic ${cls}" aria-hidden="true"><use href="#i-${id}"/></svg>`;
   const hhmm = v => (v ? U.hhmm(v) : null);
   const unknown = (label = '미확인') => `<span class="unknown-text">${label}</span>`;
+  const dayOf = date => (days.find(x => x.date === date) || {}).day;
+  const isWeighDay = date => ['월', '수', '금'].includes(dayOf(date));
   const isWeekend = date => { const d = days.find(x => x.date === date); return d && (d.day === '토' || d.day === '일'); };
 
   // 날짜(YYYY-MM-DD) 사이 일 수
@@ -48,8 +50,12 @@
     // 계획과 실제 기록 연결: workoutId가 있고 실제 행이 있으면 기록됨, 아니면 미기록
     const sessions = plans.map(p => ({ plan: p, workout: workouts.find(w => w.id === p.workoutId) || null }));
     workouts.filter(w => !plans.some(p => p.workoutId === w.id)).forEach(w => sessions.push({ plan: null, workout: w }));
+    // 예정 시각(없으면 실제 시작) 순으로 위에서 아래로
+    const timeKey = s => (s.plan && s.plan.time) || (s.workout && hhmm(s.workout.start)) || '99:99';
+    sessions.sort((a, b) => timeKey(a).localeCompare(timeKey(b)));
 
     return {
+      moves: (S.moves || []).filter(m => m.date === date),
       date,
       sleep: S.sleep.find(s => s.wakeDate === date) || null,
       weight: S.weight.find(w => w.date === date) || null,
@@ -75,9 +81,14 @@
     }
 
     // 체중
-    items.push(d.weight
-      ? { key: 'weight', label: '체중', icon: 'weight', target: 'sec-weight', state: 'done', note: `${d.weight.kg}kg · ${d.weight.time || '시각 없음'}` }
-      : { key: 'weight', label: '체중', icon: 'weight', target: 'sec-weight', state: 'unknown', note: '미확인', missing: '체중' });
+    // 체중: 월·수·금만 측정 계획. 다른 날은 측정값이 있을 때만 기록됨, 없으면 해당 없음
+    if (d.weight) {
+      items.push({ key: 'weight', label: '체중', icon: 'weight', target: 'sec-weight', state: 'done', note: `${d.weight.kg}kg · ${d.weight.time || '시각 없음'}` });
+    } else if (isWeighDay(d.date)) {
+      items.push({ key: 'weight', label: '체중', icon: 'weight', target: 'sec-weight', state: 'unknown', note: '측정일 · 미확인', missing: '체중' });
+    } else {
+      items.push({ key: 'weight', label: '체중', icon: 'weight', target: 'sec-weight', state: 'na', note: '측정일 아님(월·수·금)' });
+    }
 
     // 아침·점심·저녁 (간식·보급은 체크 대상 아님)
     MAIN_MEALS.forEach(name => {
@@ -88,12 +99,16 @@
     });
 
     // 운동: 계획이 있는데 실제 행이 없으면 미기록
-    if (!d.sessions.length) {
-      items.push({ key: 'workout', label: '운동', icon: 'run', target: 'sec-workout', state: 'na', note: '계획 없음' });
+    // 선택하지 않은 후보·변경으로 대체된 계획은 체크 대상에서 뺀다
+    const relevant = d.sessions.filter(x => x.workout || (x.plan && x.plan.kind === 'base'));
+    if (!relevant.length) {
+      items.push({ key: 'workout', label: '운동', icon: 'run', target: 'sec-workout', state: 'na',
+        note: d.sessions.length ? '후보만 있음(선택 안 함)' : '계획 없음' });
     } else {
-      const rec = d.sessions.filter(x => x.workout);
-      const unrec = d.sessions.filter(x => !x.workout);
-      const first = (rec[0] || d.sessions[0]);
+      const rec = relevant.filter(x => x.workout && x.workout.attendance !== '미확인');
+      const pending = relevant.filter(x => x.workout && x.workout.attendance === '미확인');
+      const unrec = relevant.filter(x => !x.workout).concat(pending.map(x => ({ plan: { title: `${x.workout.name}(기록 확인 전)` } })));
+      const first = (rec[0] || relevant[0]);
       const sport = (first.workout || first.plan).sport;
       const note = rec.map(x => x.workout.attendance === '불참'
         ? `${U.sportLabel[x.workout.sport]} 불참`
@@ -110,8 +125,10 @@
       items.push({ key: 'commute', label: '출퇴근', icon: 'commute', target: 'sec-commute', state: 'na', note: '주말 · 해당 없음' });
     } else if (d.commute) {
       const c = d.commute;
-      const gaps = [['집 출발', c.leaveHome], ['회사 도착', c.arriveOffice], ['회사 출발', c.leaveOffice], ['집 도착', c.arriveHome]]
-        .filter(([, v]) => !v).map(([k]) => k);
+      // 편도(화·목)는 퇴근 후 운동 이동으로 이어지므로 집 도착을 출퇴근에서 묻지 않는다
+      const legs = [['집 출발', c.leaveHome], ['회사 도착', c.arriveOffice], ['회사 출발', c.leaveOffice]];
+      if (c.trip !== '편도') legs.push(['집 도착', c.arriveHome]);
+      const gaps = legs.filter(([, v]) => !v).map(([k]) => k);
       items.push({ key: 'commute', label: '출퇴근', icon: 'commute', target: 'sec-commute',
         state: gaps.length ? 'partial' : 'done',
         note: gaps.length ? `${gaps.join('·')} 미확인` : `${c.mode} ${c.km}km`,
@@ -212,19 +229,44 @@
     const [c, soft] = SPORT_COLOR[sport] || SPORT_COLOR.other;
     const label = U.sportLabel[sport] + (w && w.subType ? ` · ${w.subType}` : '');
     const style = `style="--c:${c};--soft:${soft}"`;
-    const id = w ? `wk-${w.id}` : `wk-plan-${sport}`;
+    const id = w ? `wk-${w.id}` : `wk-plan-${sport}-${(p.time || '').replace(':', '')}`;
 
-    // 미기록: 계획만 있고 실제 행이 없음 → 결과를 추정하지 않는다
-    if (!w) {
-      return `
-        <article class="card wk unrecorded" id="${id}" ${style}>
+    // 계획 줄: 기본/변경/후보 배지 + 예정 시각·장소 (예정값은 실제값으로 쓰지 않는다)
+    const KIND = { base: '기본', change: '변경', candidate: '후보' };
+    const planLine = p
+      ? `<p class="plan-line"><span class="kind k-${p.kind || 'base'}">${KIND[p.kind] || '계획'}</span>
+          <span>예정 <b class="num">${p.time || '시각 없음'}</b> · ${esc(p.place || '장소 미정')} · ${p.plannedMin}분${p.note ? ` · ${esc(p.note)}` : ''}</span></p>`
+      : `<p class="plan-line"><span class="kind k-extra">계획 외</span><span>${esc((w && w.place) || '장소 미확인')}</span></p>`;
+    const head = (title, pill, sub = label) => `
           <div class="wk-head">
             <div class="wk-icon">${icon(sport)}</div>
-            <div class="wk-title"><div class="sport">${label} · 계획</div><h3>${esc(p.title)}</h3></div>
-            <span class="status-pill">? 미기록</span>
-          </div>
-          <div class="wk-body"><p class="wk-note">계획 ${p.plannedMin}분. 실제로 했는지, 하지 않았는지 아직 기록이 없어 미확인으로 둡니다.</p></div>
-        </article>`;
+            <div class="wk-title"><div class="sport">${sub}</div><h3>${esc(title)}</h3></div>
+            <span class="status-pill">${pill}</span>
+          </div>`;
+
+    if (!w) {
+      // 후보를 고르지 않음: 미실행으로 세지 않는다
+      if (p.kind === 'candidate') {
+        return `<article class="card wk skipped" id="${id}" ${style}>${head(p.title, '선택 안 함')}
+          <div class="wk-body">${planLine}</div></article>`;
+      }
+      // 그 주 변경으로 대체됨
+      if (p.kind === 'change') {
+        return `<article class="card wk missed changed" id="${id}" ${style}>${head(p.title, '변경')}
+          <div class="wk-body">${planLine}</div></article>`;
+      }
+      // 미기록: 기본 계획인데 실제 행이 없음 → 결과를 추정하지 않는다
+      return `<article class="card wk unrecorded" id="${id}" ${style}>${head(p.title, '? 미기록', `${label} · 계획`)}
+          <div class="wk-body">${planLine}<p class="wk-note">실제로 했는지, 하지 않았는지 아직 기록이 없어 미확인으로 둡니다.</p></div></article>`;
+    }
+
+    // 했다고 했지만 기기 기록 확인 전
+    if (w.attendance === '미확인') {
+      return `<article class="card wk pending" id="${id}" ${style}>${head(w.name, '? 확인 전')}
+          <div class="wk-body">${planLine}
+            ${w.memo ? `<p class="wk-memo">${esc(w.memo)}</p>` : ''}
+            <p class="wk-note">시작·종료, 거리, 심박은 기록이 확인되면 채워집니다.</p>
+            <div class="wk-meta">${sourceBadge(w.source)}</div></div></article>`;
     }
 
     // 미실행(불참)
@@ -236,8 +278,8 @@
             <div class="wk-title"><div class="sport">${label}</div><h3>${esc(w.name)}</h3></div>
             <span class="status-pill">${icon('x')}불참</span>
           </div>
-          <div class="wk-body">
-            ${w.memo ? `<p class="wk-memo" style="margin-top:0">${esc(w.memo)}</p>` : ''}
+          <div class="wk-body">${planLine}
+            ${w.memo ? `<p class="wk-memo">${esc(w.memo)}</p>` : ''}
             <div class="wk-meta">${sourceBadge(w.source)}${p ? `<span>계획 ${p.plannedMin}분</span>` : ''}</div>
           </div>
         </article>`;
@@ -277,12 +319,12 @@
           <div class="wk-title"><div class="sport">${label}${p && p.key ? ' · 핵심 세션' : ''}</div><h3>${esc(w.name)}</h3></div>
           <span class="status-pill">${icon('check')}${esc(w.attendance)}</span>
         </div>
-        <div class="wk-body">
+        <div class="wk-body">${planLine}
           <div class="wk-time num">
             ${hhmm(w.start) || unknown()}<span class="sep">~</span>${hhmm(w.end) || unknown()}
             <span class="len">${span != null ? U.dur(span) : ''}</span>
           </div>
-          ${w.arrive ? `<p class="wk-arrive">장소 도착 ${hhmm(w.arrive)}</p>` : ''}
+          <p class="wk-arrive">실제 장소 ${esc(w.place || '미확인')}${w.arrive ? ` · 도착 ${hhmm(w.arrive)}` : ''}</p>
           <div class="stats">
             <div class="stat"><div class="k">${icon('route')}거리</div>
               <div class="v num">${w.distanceKm != null ? `${w.distanceKm}<span class="unit">km</span>` : unknown(sport === 'other' ? '해당 없음' : '미확인')}</div></div>
@@ -306,7 +348,24 @@
     const body = d.sessions.length
       ? d.sessions.map(s => workoutCard(s, d)).join('')
       : `<div class="card empty">이 날은 계획된 운동이 없어요.</div>`;
-    return `<h2 class="section-label" id="sec-workout">오늘 운동</h2>${body}`;
+    return `<h2 class="section-label" id="sec-workout">오늘 운동 · 예정과 실제</h2>${body}${renderMoves(d)}`;
+  }
+
+  // 운동 이동(화·목 회사 → 지상훈련장 → 집 등): 출발·도착은 각각의 실제 시각
+  function renderMoves(d) {
+    if (!d.moves.length) return '';
+    const rows = d.moves.map(m => `
+      <li class="move">
+        ${icon('route')}
+        <div class="mv-body"><b>${esc(m.from)} → ${esc(m.to)}</b>
+          <span class="mv-sub">${esc(m.mode)} · ${m.km != null ? m.km + 'km' : '거리 미확인'} ${esc(m.trip || '')}</span></div>
+        <div class="mv-time num">${m.depart || unknown()}<span class="sep">~</span>${m.arrive || unknown()}</div>
+      </li>`).join('');
+    const total = d.moves.reduce((a, m) => a + (m.km || 0), 0);
+    return `<section class="card moves-card" aria-label="운동 이동">
+        <div class="card-head"><h2>운동 이동</h2><span class="meta num">${d.moves.length}구간 · ${Math.round(total * 10) / 10}km</span></div>
+        <ul class="moves">${rows}</ul>
+      </section>`;
   }
 
   function renderMeals(d) {
@@ -419,7 +478,9 @@
         <div class="mini-title" style="color:var(--weight)">${icon('weight')}<span style="color:var(--ink)">체중</span></div>
         ${today
           ? `<div class="big num">${today.kg}<span class="unit">kg</span></div><div class="mini-sub">오늘 ${today.time || '시각 없음'} 측정</div>`
-          : `<div class="big unknown-text">미확인</div><div class="mini-sub">${last ? `최근 ${last.date.slice(5).replace('-', '/')} ${last.kg}kg` : '측정 기록 없음'}</div>`}
+          : !isWeighDay(d.date)
+          ? `<div class="big" style="color:var(--unknown)">–</div><div class="mini-sub">측정일 아님(월·수·금 측정)</div>`
+          : `<div class="big unknown-text">미확인</div><div class="mini-sub">${last ?`최근 ${last.date.slice(5).replace('-', '/')} ${last.kg}kg` : '측정 기록 없음'}</div>`}
         ${svg}
         <div class="mini-sub">최근 측정 ${pts.length}회</div>
       </section>`;
@@ -435,7 +496,7 @@
       const c = d.commute;
       const row = (k, v) => `<dt>${k}</dt><dd class="num">${v || unknown()}</dd>`;
       body = `<div class="mini-sub">${esc(c.mode)} · ${c.km}km ${esc(c.trip)}</div>
-        <dl class="commute-grid">${row('집 출발', c.leaveHome)}${row('회사 도착', c.arriveOffice)}${row('회사 출발', c.leaveOffice)}${row('집 도착', c.arriveHome)}</dl>`;
+        <dl class="commute-grid">${row('집 출발', c.leaveHome)}${row('회사 도착', c.arriveOffice)}${row('회사 출발', c.leaveOffice)}${c.trip === '편도' ? '<dt>이후</dt><dd>운동 이동</dd>' : row('집 도착', c.arriveHome)}</dl>`;
     }
     return `
       <section class="card" id="sec-commute" aria-label="출퇴근">
@@ -447,7 +508,7 @@
   // ── 상단 ─────────────────────────────────────────────
   function summaryLine(d, items) {
     const parts = [];
-    const done = d.sessions.filter(x => x.workout && x.workout.attendance !== '불참');
+    const done = d.sessions.filter(x => x.workout && x.workout.attendance === '참석');
     if (done.length) {
       parts.push(done.map(x => {
         const w = x.workout;
