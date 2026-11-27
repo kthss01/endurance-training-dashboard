@@ -1,0 +1,418 @@
+/*
+ * 종목별 애니메이션 장면 (디자인 샘플)
+ * - 장면 함수 renderXScene(el, data)는 el 안에 인라인 SVG를 그리고
+ *   { duration, loop, staticMs, frame(p, ms) }를 돌려준다. p는 0~1 진행률, ms는 경과 시간.
+ * - 재생·일시정지·정지 화면은 createScenePlayer가 맡는다(다른 화면에서도 재사용 가능).
+ */
+(function (global) {
+  'use strict';
+
+  let seq = 0;
+  const uid = p => `${p}-${++seq}`;
+  const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+  const lerp = (a, b, t) => a + (b - a) * t;
+  const easeOut = t => 1 - Math.pow(1 - t, 3);
+  const easeInOut = t => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
+  const num = (v, d = 0) => v.toLocaleString('ko-KR', { maximumFractionDigits: d, minimumFractionDigits: 0 });
+  const mount = (el, w, h, inner) => {
+    el.innerHTML = `<svg viewBox="0 0 ${w} ${h}" preserveAspectRatio="xMidYMid meet" aria-hidden="true" focusable="false">${inner}</svg>`;
+    return el.firstElementChild;
+  };
+
+  // Catmull-Rom 스플라인을 촘촘한 점으로 샘플링
+  function spline(pts, per = 10) {
+    const out = [];
+    for (let i = 0; i < pts.length - 1; i++) {
+      const p0 = pts[i - 1] || pts[i], p1 = pts[i], p2 = pts[i + 1], p3 = pts[i + 2] || p2;
+      for (let s = 0; s < per; s++) {
+        const t = s / per, t2 = t * t, t3 = t2 * t;
+        const c = k => 0.5 * (2 * p1[k] + (-p0[k] + p2[k]) * t + (2 * p0[k] - 5 * p1[k] + 4 * p2[k] - p3[k]) * t2 + (-p0[k] + 3 * p1[k] - 3 * p2[k] + p3[k]) * t3);
+        out.push([c(0), c(1)]);
+      }
+    }
+    out.push(pts[pts.length - 1]);
+    return out;
+  }
+  function yAt(samples, x) {
+    if (x <= samples[0][0]) return samples[0][1];
+    for (let i = 1; i < samples.length; i++) {
+      const [x1, y1] = samples[i];
+      if (x <= x1) { const [x0, y0] = samples[i - 1]; return lerp(y0, y1, (x - x0) / (x1 - x0 || 1)); }
+    }
+    return samples[samples.length - 1][1];
+  }
+
+  /* ---------- 캐릭터 부품 (같은 화풍: 둥근 플랫 SVG) ---------- */
+  function headSide(cx, cy, r, gear) {
+    const top = `M${cx - r - 0.8} ${cy} A${r + 0.8} ${r + 0.8} 0 0 1 ${cx + r + 0.8} ${cy} Z`;
+    const g = gear === 'helmet' ? `<path d="${top}" class="gear-bike"/>`
+      : gear === 'cap' ? `<path d="M${cx - r} ${cy + 1} A${r} ${r} 0 0 1 ${cx + r} ${cy + 1} Z" class="gear-swim"/>`
+      : `<path d="M${cx - r} ${cy - 0.5} A${r} ${r} 0 0 1 ${cx + r} ${cy - 0.5} Z" class="hair"/><path d="M${cx - r + 0.6} ${cy - r * 0.35}H${cx + r - 0.6}" class="band-run"/>`;
+    return `<circle cx="${cx}" cy="${cy}" r="${r}" class="skin"/>${g}<circle cx="${cx + r * 0.45}" cy="${cy + r * 0.15}" r="${Math.max(0.9, r * 0.15)}" class="eye"/>`;
+  }
+  // 자전거 + 라이더(옆모습, 원점 = 바닥 접점 중앙, 오른쪽 방향)
+  function bikeRider() {
+    const wheel = x => `<g transform="translate(${x} -9)"><g class="wheel"><circle r="8.5" class="tire"/><path d="M-8 0H8M0-8V8M-5.7-5.7L5.7 5.7M-5.7 5.7L5.7-5.7" class="spoke"/></g></g>`;
+    return `${wheel(-14)}${wheel(14)}
+      <path d="M-14 -9L-2 -9L-6 -22ZM-2 -9L9 -21M-7 -22L9 -21M9 -21L14 -9" class="frame"/>
+      <path d="M-9 -23.5h6M9 -21L10 -25L13 -25" class="frame"/>
+      <g transform="translate(-6 -25)"><g class="pedal pedal-b"><path d="M0 0L7 7L4 16" class="leg far"/></g></g>
+      <path d="M-6 -25L5 -35" class="torso bike-c"/><path d="M5 -35L12 -26" class="arm"/>
+      <g transform="translate(-6 -25)"><g class="pedal pedal-a"><path d="M0 0L8 6L5 16" class="leg"/></g></g>
+      ${headSide(9, -41, 5.5, 'helmet')}`;
+  }
+  // 러너 옆모습(원점 = 발바닥)
+  function runnerSide() {
+    const leg = c => `<g transform="translate(0 -15)"><g class="limb ${c}"><path d="M0 0L-3 8L-1 15" class="leg"/></g></g>`;
+    const arm = c => `<g transform="translate(1 -27)"><g class="limb ${c}"><path d="M0 0L-3 6L1 10" class="arm"/></g></g>`;
+    return `<g class="far">${leg('swing-b')}${arm('swing-a')}</g><path d="M0 -15L2 -28" class="torso run-c"/>${leg('swing-a')}${arm('swing-b')}${headSide(4, -34, 5.5, 'band')}`;
+  }
+  // 수영 옆모습(원점 = 수면)
+  function swimmerSide() {
+    return `<ellipse cx="-8" cy="3.5" rx="11" ry="3.2" class="under"/>
+      <g transform="translate(-2 -1)"><g class="windmill"><path d="M0 0V-11" class="arm"/></g></g>
+      ${headSide(4, -2, 5, 'cap')}`;
+  }
+  // 수영 위에서 본 모습(원점 = 몸 중심, 오른쪽 방향)
+  function swimmerTop() {
+    const arm = (y, c) => `<g transform="translate(4 ${y})"><g class="stroke ${c}"><rect y="-1.8" width="11" height="3.6" rx="1.8" class="skin"/></g></g>`;
+    return `<ellipse cx="-24" rx="4" ry="5" class="foam"/>
+      <g class="kick kick-a"><ellipse cx="-15" cy="-2.3" rx="5" ry="1.8" class="skin"/></g>
+      <g class="kick kick-b"><ellipse cx="-15" cy="2.3" rx="5" ry="1.8" class="skin"/></g>
+      <ellipse cx="-9" rx="3.6" ry="4" class="swim-dark"/><ellipse cx="-1" rx="8" ry="5.5" class="skin"/>
+      ${arm(-5, 'stroke-a')}${arm(5, 'stroke-b')}<circle cx="9" r="4.6" class="gear-swim"/>`;
+  }
+  // 러너 위에서 본 모습
+  function runnerTop() {
+    const limb = (cy, rx, c) => `<g class="limb2 ${c}"><ellipse cy="${cy}" rx="${rx}" ry="2" class="skin"/></g>`;
+    return `${limb(-3, 4, 'slide-a')}${limb(3, 4, 'slide-b')}<ellipse rx="4.5" ry="7.5" class="run-c-fill"/>
+      ${limb(-8.5, 3, 'slide-b')}${limb(8.5, 3, 'slide-a')}<circle cx="1" r="4.4" class="hair"/><circle cx="1" r="4.4" class="band-ring"/>`;
+  }
+
+  /* ---------- 1. 수영: 25m 레인 ---------- */
+  function renderSwimScene(el, d) {
+    const id = uid('swim'), LEN_MS = 1700;
+    const lengths = Math.round(d.totalM / d.poolM), trips = Math.floor(lengths / 2);
+    const perTick = Math.max(1, Math.ceil(trips / 100)), tickCount = Math.ceil(trips / perTick);
+    const step = (222 - 30) / 24;
+    let ticks = '';
+    for (let i = 0; i < tickCount; i++) ticks += `<rect class="tick" x="${(30 + (i % 25) * step - 2.5).toFixed(1)}" y="${94 + Math.floor(i / 25) * 7}" width="5" height="4" rx="1.5"/>`;
+    let waves = '';
+    for (let y = 22, r = 0; y < 160; y += 18, r++) waves += `M${-40 + (r % 2) * 20} ${y}` + ' q10 -3 20 0 t20 0'.repeat(17);
+    const badges = d.sessions.map((s, i) => {
+      const cls = s.attendance === '참석' ? 'ok' : s.attendance === '불참' ? 'miss' : 'unknown';
+      const mark = cls === 'ok' ? '✓' : cls === 'miss' ? '✕' : '?';
+      return `<g class="badge ${cls}" transform="translate(262 ${90 + i * 24})"><rect width="52" height="20" rx="10"/><text x="26" y="14" text-anchor="middle">${s.day} ${mark}</text></g>`;
+    }).join('');
+    const svg = mount(el, 320, 170, `
+      <defs><clipPath id="${id}"><rect x="10" y="12" width="240" height="146" rx="8"/></clipPath></defs>
+      <rect x="6" y="8" width="248" height="154" rx="11" class="deck"/>
+      <rect x="10" y="12" width="240" height="146" rx="8" class="water"/>
+      <g clip-path="url(#${id})"><path d="${waves}" class="shimmer"/>
+        <path d="M24 30H236M24 140H236" class="floor-line"/>${ticks}</g>
+      <path d="M10 48H250M10 122H250" class="rope"/><path d="M10 48H250M10 122H250" class="rope rope-b"/>
+      <g class="sw-pos"><g class="sw-dir">${swimmerTop()}</g></g>
+      <text x="287" y="22" text-anchor="middle" class="cap">${d.poolM}m 레인</text>
+      <text x="287" y="48" text-anchor="middle" class="count swim-c"><tspan class="n">0</tspan><tspan class="u">번</tspan></text>
+      <text x="287" y="64" text-anchor="middle" class="cap">왕복 ${trips}회</text>
+      <text x="287" y="84" text-anchor="middle" class="cap">강습</text>${badges}`);
+    const nEl = svg.querySelector('.n'), pos = svg.querySelector('.sw-pos'), dir = svg.querySelector('.sw-dir');
+    const tickEls = [...svg.querySelectorAll('.tick')];
+    let lastShown = -1;
+    return {
+      duration: 3200, loop: true, staticMs: LEN_MS * 0.55,
+      frame(p, ms) {
+        const e = easeOut(p);
+        nEl.textContent = Math.round(e * lengths);
+        const shown = p >= 1 ? tickCount : Math.floor(e * tickCount);
+        if (shown !== lastShown) { tickEls.forEach((t, i) => t.classList.toggle('on', i < shown)); lastShown = shown; }
+        const ph = ms / LEN_MS, leg = Math.floor(ph), f = ph - leg, right = leg % 2 === 0;
+        const x = right ? lerp(34, 214, f) : lerp(214, 34, f);
+        pos.setAttribute('transform', `translate(${x.toFixed(1)} 72)`);
+        dir.setAttribute('transform', right ? 'scale(1 1)' : 'scale(-1 1)');
+      }
+    };
+  }
+
+  /* ---------- 2. 라이딩: 고도 프로필(야외) / 파워 막대(실내) ---------- */
+  function renderBikeScene(el, w) {
+    const id = uid('bike'), W = 320, left = 14, right = 306, base = 150, top = 62;
+    const indoor = !!w.indoor && Array.isArray(w.powerSeries);
+    const series = indoor ? w.powerSeries : w.elevationProfile;
+    const n = series.length, max = Math.max(...series), min = indoor ? 0 : Math.min(...series);
+    let back, front, samples, extra = '', peakX = Infinity;
+    if (indoor) {
+      const slot = (right - left) / n, avg = w.avgPowerW;
+      const hOf = v => (v / max) * (base - top);
+      const bars = cls => series.map((v, i) => `<rect x="${(left + i * slot + 1.5).toFixed(1)}" y="${(base - hOf(v)).toFixed(1)}" width="${(slot - 3).toFixed(1)}" height="${(hOf(v) + 10).toFixed(1)}" rx="5" class="${cls}${cls === 'bar' && v >= avg * 1.1 ? ' hot' : ''}"/>`).join('');
+      back = bars('bar-base'); front = bars('bar');
+      const pts = series.map((v, i) => [left + (i + 0.5) * slot, base - hOf(v)]);
+      samples = spline([[left, pts[0][1]], ...pts, [right, pts[n - 1][1]]], 8);
+      const ay = (base - hOf(avg)).toFixed(1);
+      extra = `<rect x="0" y="${base}" width="${W}" height="20" class="ground"/>
+        <path d="M${left} ${ay}H${right}" class="avg-line"/><text x="${right}" y="${ay - 4}" text-anchor="end" class="cap">평균 ${avg}W</text>`;
+    } else {
+      const pts = series.map((v, i) => [left + (i * (right - left)) / (n - 1), base - 6 - ((v - min) / (max - min)) * (base - 6 - top)]);
+      samples = spline(pts, 10);
+      const d = `M${left} 170L` + samples.map(([x, y]) => `${x.toFixed(1)} ${y.toFixed(1)}`).join('L') + `L${right} 170Z`;
+      back = `<path d="${d}" class="hill-base"/>`; front = `<path d="${d}" class="hill-on"/>`;
+      const pi = series.indexOf(max), [px, py] = pts[pi];
+      peakX = px;
+      extra = `<g class="cloud c1"><ellipse cx="70" cy="26" rx="16" ry="6"/><ellipse cx="78" cy="21" rx="8" ry="6"/></g>
+        <g class="cloud c2"><ellipse cx="200" cy="34" rx="13" ry="5"/><ellipse cx="206" cy="30" rx="6" ry="5"/></g>
+        <circle cx="262" cy="30" r="10" class="sun"/>
+        <g class="peak" transform="translate(${px.toFixed(1)} ${py.toFixed(1)})"><path d="M0 0V-16" class="pole"/><path d="M0 -16h10l-3 3.5 3 3.5h-10" class="flag"/><text y="-20" text-anchor="middle" class="cap">최고 ${max}m</text></g>`;
+    }
+    const km = w.distanceKm;
+    const svg = mount(el, W, 170, `
+      <defs><clipPath id="${id}"><rect class="reveal" width="${W}" height="170"/></clipPath></defs>
+      ${indoor ? '' : extra}${back}<g clip-path="url(#${id})">${front}</g>${indoor ? extra : ''}
+      <text x="${right}" y="18" text-anchor="end" class="cap">${indoor ? '실내 · 4분 평균 파워' : '고도 프로필'}</text>
+      <text x="16" y="30" class="count bike-c-text"><tspan class="n">0</tspan><tspan class="u"> km</tspan></text>
+      <text x="16" y="46" class="cap gain">${indoor ? `평균 ${w.avgPowerW} W · ${w.deviceMin}분` : `획득 고도 ${w.elevationM} m`}</text>
+      <g class="bike">${bikeRider()}</g>`);
+    const bike = svg.querySelector('.bike'), reveal = svg.querySelector('.reveal');
+    const nEl = svg.querySelector('.n'), gain = svg.querySelector('.gain'), peak = svg.querySelector('.peak');
+    return {
+      duration: 3600, loop: false,
+      frame(p) {
+        const e = easeInOut(p), bx = left + 8 + e * (right - left - 16), by = yAt(samples, bx);
+        const ang = clamp((Math.atan((yAt(samples, bx + 7) - yAt(samples, bx - 7)) / 14) * 180) / Math.PI, -28, 28);
+        bike.setAttribute('transform', `translate(${bx.toFixed(1)} ${by.toFixed(1)}) rotate(${ang.toFixed(1)}) scale(.9)`);
+        reveal.setAttribute('transform', `scale(${(bx / W).toFixed(4)} 1)`);
+        bike.classList.toggle('moving', p > 0 && p < 1);
+        nEl.textContent = p >= 1 ? num(km, 1) : num(e * km, 1);
+        gain.classList.toggle('on', p >= 1);
+        if (peak) peak.classList.toggle('on', bx >= peakX);
+      }
+    };
+  }
+
+  /* ---------- 3. 러닝: 400m 트랙 ---------- */
+  function renderRunScene(el, d) {
+    const cx = 160, cy = 88, a = 70, R = 43, L = 4 * a + 2 * Math.PI * R;
+    const lapMs = clamp(d.paceSec * 6, 1200, 3600); // 페이스(초/km)가 빠를수록 한 바퀴가 짧다
+    const laps = d.totalKm / 0.4;
+    function at(s) { // 트랙 위 위치와 진행 방향(도), 반시계 방향
+      s = ((s % L) + L) % L;
+      if (s < 2 * a) return [cx - a + s, cy + R, 0];
+      s -= 2 * a;
+      if (s < Math.PI * R) { const t = s / R, g = Math.PI / 2 - t; return [cx + a + R * Math.cos(g), cy + R * Math.sin(g), (-t * 180) / Math.PI]; }
+      s -= Math.PI * R;
+      if (s < 2 * a) return [cx + a - s, cy - R, 180];
+      s -= 2 * a;
+      const t = s / R, g = -Math.PI / 2 - t;
+      return [cx - a + R * Math.cos(g), cy + R * Math.sin(g), 180 - (t * 180) / Math.PI];
+    }
+    const st = r => `<rect x="${cx - a - r}" y="${cy - r}" width="${2 * a + 2 * r}" height="${2 * r}" rx="${r}"`;
+    const svg = mount(el, 320, 170, `
+      ${st(66)} class="track"/>${st(57)} class="lane-line"/>${st(48)} class="lane-line"/>${st(38)} class="infield"/>
+      <path d="M${cx + 30} ${cy + 38}V${cy + 66}" class="start-line"/>
+      <text x="${cx}" y="${cy + 4}" text-anchor="middle" class="count run-c-text"><tspan class="n">0</tspan><tspan class="u">바퀴</tspan></text>
+      <text x="${cx}" y="${cy + 20}" text-anchor="middle" class="cap">400m 트랙 · ${num(d.totalKm, 1)}km</text>
+      <circle r="3.6" class="ghost g3"/><circle r="3.8" class="ghost g2"/><circle r="4" class="ghost g1"/>
+      <g class="runner" style="--stride:${Math.round(lapMs / 9)}ms">${runnerTop()}</g>`);
+    const runner = svg.querySelector('.runner'), nEl = svg.querySelector('.n');
+    const ghosts = [...svg.querySelectorAll('.ghost')].reverse();
+    const gap = 6 + (2400 / lapMs) * 4; // 빠를수록 잔상 간격이 넓다
+    return {
+      duration: 3000, loop: true, staticMs: lapMs * 0.12,
+      frame(p, ms) {
+        const e = easeOut(p);
+        nEl.textContent = p >= 1 ? num(laps, 1) : Math.floor(e * laps);
+        const s = a + 30 + (ms / lapMs) * L;
+        const [x, y, h] = at(s);
+        runner.setAttribute('transform', `translate(${x.toFixed(1)} ${y.toFixed(1)}) rotate(${h.toFixed(1)}) scale(1.25)`);
+        ghosts.forEach((g, i) => { const [gx, gy] = at(s - (i + 1) * gap); g.setAttribute('transform', `translate(${gx.toFixed(1)} ${gy.toFixed(1)})`); });
+      }
+    };
+  }
+
+  /* ---------- 4. 기타(근력): 덤벨과 쌓이는 원판 ---------- */
+  function renderStrengthScene(el, d) {
+    const sets = d.sets;
+    const plateH = Math.min(8, 72 / sets);
+    const plates = Array.from({ length: sets }, (_, i) => `<rect x="226" y="${(150 - (i + 1) * plateH).toFixed(1)}" width="44" height="${(plateH - 1).toFixed(1)}" rx="${((plateH - 1) / 2).toFixed(1)}" class="plate${i % 2 ? ' alt' : ''}"/>`).join('');
+    const arm = x => `<g transform="translate(${x} 88)"><g class="arm-s"><rect x="-3.5" y="-34" width="7" height="36" rx="3.5" class="skin"/></g></g>`;
+    const db = `<g class="db"><rect x="-9" y="-1.5" width="18" height="3" rx="1.5" class="db-bar"/><rect x="-12" y="-6" width="5" height="12" rx="2" class="db-plate"/><rect x="7" y="-6" width="5" height="12" rx="2" class="db-plate"/><circle r="4" class="skin"/></g>`;
+    const svg = mount(el, 320, 170, `
+      <rect x="70" y="148" width="120" height="6" rx="3" class="mat"/><path d="M10 154H310" class="floor"/>
+      <rect x="119" y="118" width="8" height="30" rx="4" class="skin"/><rect x="133" y="118" width="8" height="30" rx="4" class="skin"/>
+      <ellipse cx="122" cy="149" rx="7" ry="3" class="shoe"/><ellipse cx="138" cy="149" rx="7" ry="3" class="shoe"/>
+      ${arm(111)}${arm(149)}
+      <rect x="115" y="82" width="30" height="38" rx="12" class="other-fill"/><rect x="117" y="110" width="26" height="14" rx="5" class="shorts"/>
+      <circle cx="130" cy="64" r="13" class="skin"/><path d="M117 62A13 13 0 0 1 143 62Q130 56 117 62Z" class="hair"/>
+      <g class="face-work"><circle cx="125" cy="66" r="1.6" class="eye"/><circle cx="135" cy="66" r="1.6" class="eye"/><path d="M126 71.5Q130 74 134 71.5" class="mouth"/></g>
+      <g class="face-done"><path d="M122.5 67Q125 64 127.5 67M132.5 67Q135 64 137.5 67" class="mouth"/><path d="M125 71Q130 77 135 71Z" class="mouth-fill"/></g>
+      <g class="db-l">${db}</g><g class="db-r">${db}</g>
+      ${plates}
+      <text x="248" y="40" text-anchor="middle" class="count other-c-text"><tspan class="n">0</tspan><tspan class="u">/${sets}</tspan></text>
+      <text x="248" y="56" text-anchor="middle" class="cap">세트 · 원판 1장 = 1세트</text>`);
+    const arms = svg.querySelectorAll('.arm-s'), dbl = svg.querySelector('.db-l'), dbr = svg.querySelector('.db-r');
+    const plateEls = [...svg.querySelectorAll('.plate')], nEl = svg.querySelector('.n');
+    const REPS_END = 0.82;
+    return {
+      duration: 5000, loop: false,
+      frame(p) {
+        let s, shown;
+        if (p < REPS_END) {
+          const q = (p / REPS_END) * sets, i = Math.floor(q), f = q - i;
+          s = 0.35 + 0.65 * Math.sin(Math.PI * f);
+          shown = i + (f >= 0.5 ? 1 : 0);
+        } else { s = 0.35 + 0.65 * easeOut((p - REPS_END) / (1 - REPS_END)); shown = sets; }
+        arms.forEach(a => a.setAttribute('transform', `scale(1 ${s.toFixed(3)})`));
+        dbl.setAttribute('transform', `translate(111 ${(88 - 34 * s).toFixed(1)})`);
+        dbr.setAttribute('transform', `translate(149 ${(88 - 34 * s).toFixed(1)})`);
+        plateEls.forEach((el2, i) => el2.classList.toggle('on', i < shown));
+        nEl.textContent = Math.min(shown, sets);
+        svg.classList.toggle('done', p >= 1);
+      }
+    };
+  }
+
+  /* ---------- 5. 휴식일: 해먹과 Zzz ---------- */
+  function renderRestScene(el) {
+    mount(el, 320, 170, `
+      <circle cx="292" cy="30" r="12" class="moon"/><circle cx="298" cy="25" r="11" class="moon-cut"/>
+      <circle cx="240" cy="20" r="1.6" class="star"/><circle cx="210" cy="36" r="1.2" class="star s2"/>
+      <rect x="52" y="60" width="8" height="96" rx="3" class="trunk"/><rect x="260" y="60" width="8" height="96" rx="3" class="trunk"/>
+      <circle cx="56" cy="50" r="26" class="leaf"/><circle cx="264" cy="46" r="28" class="leaf"/>
+      <path d="M8 156H312" class="floor"/>
+      <g transform="translate(160 80)"><g class="sway"><g transform="translate(-160 -80)">
+        <path d="M60 80L92 96M260 80L228 96" class="rope-h"/>
+        <path d="M92 96Q160 150 228 96Q160 130 92 96Z" class="hammock"/>
+        <path d="M120 103Q165 128 214 99Q168 108 120 95Z" class="blanket"/>
+        <circle cx="112" cy="95" r="10" class="skin"/><path d="M102 93A10 10 0 0 1 120 89Q110 86 102 93Z" class="hair"/>
+        <path d="M108 97q2 2 4 0M114.5 95.5q2 2 4 0" class="mouth"/>
+      </g></g></g>
+      <text x="126" y="80" class="zzz z1">z</text><text x="138" y="66" class="zzz z2">z</text><text x="152" y="50" class="zzz z3">Z</text>`);
+    return { duration: 600, loop: false, frame() {} };
+  }
+
+  /* ---------- 6. 철인3종 통합: 바다 → 도로 → 길 ---------- */
+  function renderTriathlonScene(el, d) {
+    const W = Math.max(320, Math.round(el.clientWidth || 320)), H = 172, pad = 12, top = 104, bot = 140;
+    const { swim, bike, run } = d.minutes, total = swim + bike + run || 1;
+    const x0 = pad, x1 = x0 + ((W - 2 * pad) * swim) / total, x2 = x1 + ((W - 2 * pad) * bike) / total, x3 = W - pad;
+    const prog = d.planned ? d.done / d.planned : 0;
+    const id = uid('tri');
+    let waves = '';
+    for (let x = x0 - 24; x < x1 + 24; x += 12) waves += `M${x.toFixed(1)} ${top} q3 -4 6 0 t6 0`;
+    let dots = '';
+    for (let x = x2 + 8, k = 0; x < x3 - 4; x += 11, k++) dots += `<circle cx="${x.toFixed(1)}" cy="${top + 10 + ((k * 7) % 24)}" r="1.4" class="dirt"/>`;
+    const label = (xa, xb, name, min, cls) => `<text x="${((xa + xb) / 2).toFixed(1)}" y="156" text-anchor="middle" class="seg-name ${cls}">${name}</text><text x="${((xa + xb) / 2).toFixed(1)}" y="169" text-anchor="middle" class="cap">${global.SAMPLE_UTIL.dur(min)}</text>`;
+    const svg = mount(el, W, H, `
+      <defs><clipPath id="${id}"><rect x="${x0}" y="${top - 6}" width="${(x1 - x0).toFixed(1)}" height="${bot - top + 6}"/></clipPath></defs>
+      <text x="${pad}" y="20" class="cap strong">주간 진행률</text>
+      <text x="${W - pad}" y="20" text-anchor="end" class="cap strong"><tspan class="n">0</tspan>/${d.planned} 세션 · <tspan class="pct">0</tspan>%</text>
+      <rect x="${pad}" y="28" width="${W - 2 * pad}" height="6" rx="3" class="prog-track"/>
+      <g transform="translate(${pad} 28)"><rect width="${W - 2 * pad}" height="6" rx="3" class="prog-fill"/></g>
+      <rect x="${x0}" y="${top}" width="${(x1 - x0).toFixed(1)}" height="${bot - top}" class="sea"/>
+      <g clip-path="url(#${id})"><path d="${waves}" class="wave"/></g>
+      <rect x="${x1.toFixed(1)}" y="${top}" width="${(x2 - x1).toFixed(1)}" height="${bot - top}" class="road"/>
+      <path d="M${(x1 + 6).toFixed(1)} ${(top + bot) / 2}H${(x2 - 6).toFixed(1)}" class="road-dash"/>
+      <rect x="${x2.toFixed(1)}" y="${top}" width="${(x3 - x2).toFixed(1)}" height="${bot - top}" class="trail"/>${dots}
+      <text x="${x1.toFixed(1)}" y="${top - 30}" text-anchor="middle" class="cap">T1</text><path d="M${x1.toFixed(1)} ${top - 26}V${top}" class="post"/>
+      <text x="${x2.toFixed(1)}" y="${top - 30}" text-anchor="middle" class="cap">T2</text><path d="M${x2.toFixed(1)} ${top - 26}V${top}" class="post"/>
+      <path d="M${x3 - 3} ${top}V${top - 40}" class="pole"/><path d="M${x3 - 3} ${top - 40}h-12v9h12" class="finish"/>
+      ${label(x0, x1, '수영', swim, 'swim-t')}${label(x1, x2, '라이딩', bike, 'bike-t')}${label(x2, x3, '러닝', run, 'run-t')}
+      <g class="tri-pos"><g class="sp sp-swim">${swimmerSide()}</g><g class="sp sp-bike"><g transform="scale(.8)"><g class="bike">${bikeRider()}</g></g></g><g class="sp sp-run">${runnerSide()}</g></g>`);
+    const pos = svg.querySelector('.tri-pos'), fill = svg.querySelector('.prog-fill');
+    const sp = { swim: svg.querySelector('.sp-swim'), bike: svg.querySelector('.sp-bike'), run: svg.querySelector('.sp-run') };
+    const bikeEl = svg.querySelector('.sp-bike .bike'), nEl = svg.querySelector('.n'), pctEl = svg.querySelector('.pct');
+    return {
+      duration: 3600, loop: false,
+      frame(p) {
+        const e = easeInOut(p) * prog, x = x0 + 8 + e * (x3 - x0 - 16);
+        const which = x < x1 ? 'swim' : x < x2 ? 'bike' : 'run';
+        Object.keys(sp).forEach(k => sp[k].classList.toggle('on', k === which));
+        pos.setAttribute('transform', `translate(${x.toFixed(1)} ${which === 'swim' ? top + 3 : top})`);
+        fill.setAttribute('transform', `scale(${e.toFixed(4)} 1)`);
+        bikeEl.classList.toggle('moving', p > 0 && p < 1);
+        nEl.textContent = p >= 1 ? d.done : Math.round(e * d.planned);
+        pctEl.textContent = Math.round(e * 100);
+      }
+    };
+  }
+
+  /* ---------- 재생기: IntersectionObserver·일시정지·정지 화면 ---------- */
+  function createScenePlayer(card, build) {
+    const el = card.querySelector('.scene');
+    let scene = build(el), elapsed = 0, started = false, visible = false, raf = 0, last = 0, isStatic = false;
+    const draw = () => { const p = Math.min(1, elapsed / scene.duration); scene.frame(p, elapsed); return p; };
+    const drawFinal = () => scene.frame(1, scene.staticMs != null ? scene.staticMs : scene.duration);
+    const setPaused = v => card.classList.toggle('is-paused', v);
+    function tick(now) {
+      elapsed += Math.min(64, now - last); last = now;
+      const p = draw();
+      raf = p < 1 || scene.loop ? requestAnimationFrame(tick) : 0;
+    }
+    function run() {
+      if (isStatic || !visible || !started) return;
+      setPaused(false);
+      if (!raf) { last = performance.now(); raf = requestAnimationFrame(tick); }
+    }
+    function stop() { if (raf) cancelAnimationFrame(raf); raf = 0; setPaused(true); }
+    const api = {
+      setVisible(v) {
+        visible = v;
+        if (!v) return stop();
+        if (!started) { started = true; elapsed = 0; }
+        run();
+      },
+      replay() {
+        stop(); elapsed = 0; started = visible;
+        if (isStatic) return drawFinal();
+        draw(); run();
+      },
+      setStatic(v) {
+        isStatic = v; card.classList.toggle('is-static', v);
+        if (v) { stop(); card.classList.remove('is-paused'); drawFinal(); } else api.replay();
+      },
+      rebuild() { scene = build(el); if (isStatic) drawFinal(); else draw(); }
+    };
+    setPaused(true); draw();
+    return api;
+  }
+
+  /* ---------- 주간 집계 (원본 ID 기준 중복 제거 후 참석 기록만 합산) ---------- */
+  function summarizeWeek(S) {
+    const days = global.SAMPLE_UTIL.weekDates(S.week.start);
+    const dayOf = date => (days.find(x => x.date === date) || {}).day;
+    const seen = new Set();
+    const all = S.workouts.filter(w => { const k = w.sourceId || w.id; if (seen.has(k)) return false; seen.add(k); return true; });
+    const done = all.filter(w => w.attendance === '참석');
+    const of = s => done.filter(w => w.sport === s);
+    const sum = (arr, f) => arr.reduce((t, w) => t + (f(w) || 0), 0);
+    const sec = str => { const [m, s] = String(str).split(':').map(Number); return m * 60 + s; };
+    const swims = of('swim'), runs = of('run');
+    const swimKm = sum(swims, w => w.distanceKm), runKm = sum(runs, w => w.distanceKm);
+    const sleepVals = S.sleep.filter(s => s.actualMin != null && days.some(x => x.date === s.wakeDate));
+    const planned = new Set(S.plan.map(p => p.date));
+    return {
+      swim: {
+        totalM: Math.round(swimKm * 1000), poolM: (swims[0] && swims[0].poolLengthM) || 25,
+        paceSec: swimKm ? sum(swims, w => sec(w.pacePer100m) * w.distanceKm) / swimKm : null,
+        sessions: S.routine.map(r => {
+          const w = all.find(x => x.sport === 'swim' && dayOf(x.date) === r.weekday);
+          return { day: r.weekday, attendance: w ? w.attendance : '미확인', memo: w ? w.memo : null };
+        })
+      },
+      bikeOutdoor: of('bike').find(w => !w.indoor && w.elevationProfile),
+      bikeIndoor: of('bike').find(w => w.indoor && w.powerSeries),
+      bikeKm: sum(of('bike'), w => w.distanceKm),
+      run: { totalKm: runKm, paceSec: runKm ? sum(runs, w => sec(w.pacePerKm) * w.distanceKm) / runKm : null, count: runs.length, minutes: sum(runs, w => w.deviceMin) },
+      strength: of('other').find(w => w.subType === '근력'),
+      rest: { days: days.filter(x => !planned.has(x.date)).length, sleepAvg: sleepVals.length ? Math.round(sum(sleepVals, s => s.actualMin) / sleepVals.length) : null, sleepDays: sleepVals.length },
+      tri: {
+        minutes: { swim: sum(swims, w => w.deviceMin), bike: sum(of('bike'), w => w.deviceMin), run: sum(runs, w => w.deviceMin) },
+        otherMin: sum(of('other'), w => w.deviceMin),
+        planned: S.plan.length,
+        done: S.plan.filter(p => p.workoutId && done.some(w => w.id === p.workoutId)).length
+      },
+      dayOf
+    };
+  }
+
+  global.SportScenes = { summarizeWeek, renderSwimScene, renderBikeScene, renderRunScene, renderStrengthScene, renderRestScene, renderTriathlonScene, createScenePlayer };
+})(window);
