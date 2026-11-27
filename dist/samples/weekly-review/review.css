@@ -141,7 +141,7 @@ main { position: relative; z-index: 1; max-width: 1120px; margin: 0 auto; paddin
 .mday-h b { color: var(--ink); font-size: .9rem; margin-right: 3px; }
 .sess {
   --c: var(--rest); --c-soft: var(--rest-soft);
-  position: relative; border-radius: 12px; padding: 8px 8px 7px; min-height: 92px;
+  position: relative; border-radius: 12px; padding: 8px 8px 7px; min-height: 84px;
   display: flex; flex-direction: column; gap: 3px; font-size: .74rem; line-height: 1.25; min-width: 0;
 }
 .sess .ic { width: 18px; height: 18px; }
@@ -171,6 +171,28 @@ main { position: relative; z-index: 1; max-width: 1120px; margin: 0 auto; paddin
 .st-unknown { border: 2px dashed var(--unknown); background: var(--surface); color: var(--muted); }
 .st-unknown .sess-t { color: var(--ink); }
 .st-rest { background: var(--rest-soft); color: var(--muted); }
+/* 후보·미확인 (DESIGN 3.3 추가 행) */
+.st-cand { background: var(--c); color: var(--ink); }
+.st-cand .sess-bars { background: rgba(255,255,255,.45); }
+.st-skipped { border: 1.5px dashed var(--line); background: transparent; color: var(--muted); opacity: .75; }
+.st-unconfirmed { border: 2px dashed var(--c); background: var(--surface); color: var(--ink); }
+.st-unconfirmed .sess-st { color: var(--c); }
+.sess .tags { display: inline-flex; gap: 3px; margin-left: auto; margin-right: 2px; }
+.tag-cand { background: var(--sidebar); color: #fff; }
+.st-skipped .tag-cand { background: var(--rest-soft); color: var(--muted); }
+.tag-wait { background: var(--meal-soft); color: var(--ink); }
+.st-changed .sess-t { text-decoration: line-through; color: var(--muted); font-weight: 600; }
+.sess-note { font-weight: 700; }
+.sess-place { font-size: .66rem; opacity: .8; overflow-wrap: anywhere; }
+.move {
+  display: flex; align-items: center; gap: 6px; font-size: .64rem; color: var(--muted); padding: 2px 4px;
+  border-radius: 6px; background: repeating-linear-gradient(90deg, var(--rest-soft) 0 6px, transparent 6px 9px);
+  border-left: 3px solid var(--commute); min-width: 0;
+}
+.move span { background: var(--surface); border-radius: 4px; padding: 0 4px; overflow-wrap: anywhere; }
+.status-legend .move-sw { background: var(--rest-soft); border-left: 3px solid var(--commute); height: 8px; }
+.donut-legend li.out { color: var(--muted); font-size: .76rem; }
+.donut-legend .dot.dashed { background: transparent; border: 1.5px dashed; }
 .sess:focus-visible { outline: 2px solid var(--mint-strong); outline-offset: 2px; }
 
 .status-legend { list-style: none; padding: 0; margin: 14px 0 0; display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: .74rem; color: var(--muted); }
@@ -293,6 +315,11 @@ main { position: relative; z-index: 1; max-width: 1120px; margin: 0 auto; paddin
 .chip.st-unknown::after { content: "?"; color: var(--muted); }
 .chip.st-changed { border: 2px solid var(--c); background: var(--c-soft); color: var(--ink); }
 .chip.st-planned { border: 2px dashed var(--c); color: var(--c); }
+.chip.st-cand { background: var(--c); color: var(--ink); }
+.chip.st-skipped { border: 1.5px dashed var(--line); color: var(--unknown); }
+.chip.st-unconfirmed { border: 2px dashed var(--c); color: var(--c); }
+.chip.st-unconfirmed::after { content: "?"; color: var(--meal); position: absolute; right: -4px; bottom: -4px; width: 15px; height: 15px; border-radius: 50%; display: grid; place-items: center; font-size: 10px; font-weight: 700; background: var(--surface); box-shadow: 0 0 0 1px var(--line); }
+.sl-sess .chip.st-skipped { display: none; }
 .sleep-arc { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; }
 .sleep-arc path { fill: none; stroke: var(--mint-strong); stroke-width: 2; stroke-dasharray: 5 4; }
 .sleep-arc text { font-size: 11px; font-weight: 700; fill: var(--mint-strong); font-family: var(--font); }
