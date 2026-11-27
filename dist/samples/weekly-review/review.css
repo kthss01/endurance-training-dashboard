@@ -372,6 +372,33 @@ main { position: relative; z-index: 1; max-width: 1120px; margin: 0 auto; paddin
   .mb-l { font-size: .64rem; }
 }
 
+.preset-num { display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; }
+.preset-num b { font-size: 1.8rem; color: var(--mint-strong); line-height: 1; }
+.preset-num small { color: var(--muted); font-weight: 700; }
+.preset-num span { font-size: .74rem; color: var(--muted); }
+.preset-days { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; margin: 10px 0 6px; }
+.pd { display: grid; justify-items: center; gap: 2px; padding: 5px 0; border-radius: 10px; font-size: .7rem; background: var(--bg); }
+.pd b { font-size: .74rem; }
+.pd svg { width: 16px; height: 16px; }
+.pd.ok { background: var(--mint); color: var(--ink); }
+.pd i { font-style: normal; font-size: .64rem; color: var(--muted); }
+.pd.none { background: transparent; border: 1.5px dashed var(--unknown); }
+
+/* 주간 운동·이동 표 */
+.mv-table table { width: 100%; border-collapse: collapse; font-size: .84rem; font-variant-numeric: tabular-nums; }
+.mv-table th { text-align: left; font-size: .72rem; color: var(--muted); font-weight: 600; padding: 0 6px 6px; border-bottom: 1px solid var(--line); }
+.mv-table td { padding: 7px 6px; border-bottom: 1px solid var(--line); }
+.mv-table td:first-child { display: flex; align-items: center; gap: 8px; font-weight: 700; }
+.mv-table th:not(:first-child), .mv-table td:not(:first-child) { text-align: right; }
+.mv-table tr.sum td { font-weight: 700; background: var(--bg); }
+.mv-table tr.sub-h td { padding-top: 14px; font-size: .72rem; color: var(--muted); font-weight: 700; border-bottom: 0; display: table-cell; }
+.mv-table small { color: var(--muted); font-weight: 500; font-size: .68rem; }
+.mv-table small.wait { color: var(--meal); font-weight: 700; }
+.mv-ic { width: 26px; height: 26px; border-radius: 8px; display: inline-grid; place-items: center; background: var(--c-soft); color: var(--c); flex: none; font-size: 14px; }
+.mv-ic svg { width: 17px; height: 17px; }
+.mv-ic-move { background: var(--rest-soft); color: var(--commute); }
+.small-v { font-size: .84rem !important; line-height: 1.35; padding-top: 3px; }
+
 .meal-hl { display: grid; gap: 10px; }
 .hl { display: flex; gap: 10px; align-items: center; padding: 12px; border-radius: 12px; background: var(--bg); }
 .hl .face { width: 44px; height: 44px; }

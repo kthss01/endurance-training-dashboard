@@ -259,21 +259,49 @@
     // 종목 카드
     const repPace = s => {
       const ws = attended.filter(w => w.sport === s);
-      if (s === 'swim') { const r = ws.filter(w => w.pacePer100m && w.distanceKm); return r.length ? { k: '평균 페이스', v: paceStr(sum(r, w => paceSec(w.pacePer100m) * w.distanceKm) / sum(r, w => w.distanceKm)), u: '/100m' } : null; }
+      // 오리발 착용 세션은 대표 페이스에서 제외
+      if (s === 'swim') { const r = ws.filter(w => w.pacePer100m && w.distanceKm && !w.fins); return r.length ? { k: `평균 페이스${ws.some(w => w.fins) ? '(오리발 제외)' : ''}`, v: paceStr(sum(r, w => paceSec(w.pacePer100m) * w.distanceKm) / sum(r, w => w.distanceKm)), u: '/100m' } : null; }
       if (s === 'run') { const r = ws.filter(w => w.pacePerKm && w.distanceKm); return r.length ? { k: '평균 페이스', v: paceStr(sum(r, w => paceSec(w.pacePerKm) * w.distanceKm) / sum(r, w => w.distanceKm)), u: '/km' } : null; }
       if (s === 'bike') { const r = ws.filter(w => w.avgSpeedKmh); return r.length ? { k: '평균 속도', v: (sum(r, w => w.avgSpeedKmh * minOf(w)) / sum(r, minOf)).toFixed(1), u: 'km/h' } : null; }
-      const sets = sum(ws, w => w.sets); return { k: '세트', v: sets || '–', u: sets ? '세트' : '' };
+      const types = {}; ws.forEach(w => { const t = w.subType || w.name; types[t] = (types[t] || 0) + 1; });
+      return { k: '구성', v: Object.entries(types).map(([t, n]) => `${t} ${n}`).join(' · ') || '–', u: '', small: true };
     };
     $('sportCards').innerHTML = SPORTS.map(s => {
       const p = repPace(s), am = avg4(s + 'Min'), ak = s !== 'other' ? avg4(s + 'Km') : null;
       const km = sportKm[s];
       const dist = s === 'other' ? '–' : s === 'swim' ? `${Math.round(km * 1000).toLocaleString('ko-KR')}<small>m</small>` : `${km.toFixed(1)}<small>km</small>`;
       const foot = am != null ? `4주 평균 대비 시간 <b>${signDur(sportMin[s] - am)}</b>${ak != null ? ` · 거리 <b>${(km - ak >= 0 ? '+' : '−') + Math.abs(km - ak).toFixed(1)}km</b>` : ''}` : '4주 평균 자료 없음';
-      return `<div class="card sport-card" style="${sportVars(s)}"><div class="sc-head">${icon(s, '')}<h4>${label(s)}</h4><span class="cnt">${sportCnt[s]}회</span></div>` +
+      return `<div class="card sport-card" data-sport="${s}" style="${sportVars(s)}"><div class="sc-head">${icon(s, '')}<h4>${label(s)}</h4><span class="cnt">${sportCnt[s]}회</span></div>` +
         `<div class="sc-body"><div><span class="k">시간</span><span class="big">${durHtml(sportMin[s])}</span></div><div><span class="k">거리</span><span class="big">${dist}</span></div>` +
-        `<div><span class="k">${p ? p.k : '대표 값'}</span><span class="big">${p ? `${p.v}<small>${p.u}</small>` : '–'}</span></div><div><span class="k">계획</span><span class="big">${durHtml(planMin[s])}</span></div>` +
+        `<div><span class="k">${p ? p.k : '대표 값'}</span><span class="big ${p && p.small ? 'small-v' : ''}">${p ? `${esc(p.v)}<small>${p.u}</small>` : '–'}</span></div><div><span class="k">계획(한 후보 포함)</span><span class="big">${durHtml(planMin[s])}</span></div>` +
         `<p class="sc-foot">${foot}</p></div></div>`;
     }).join('');
+  })();
+
+  /* ---------- ③ 주간 운동·이동 표 ---------- */
+  (function moveTable() {
+    const moves = S.moves.filter(m => m.date >= S.week.start && m.date <= S.week.end);
+    const mvMin = m => (m.depart && m.arrive ? toMinOfDay(m.arrive) - toMinOfDay(m.depart) : null);
+    const modes = [...new Set(moves.map(m => m.mode))];
+    const kmFmt = (s, km) => (s === 'other' || !km ? '–' : s === 'swim' ? `${Math.round(km * 1000).toLocaleString('ko-KR')}m` : `${km.toFixed(1)}km`);
+    const unconf = workouts.filter(w => w.attendance === '미확인');
+    let h = '<table><thead><tr><th>종목</th><th>횟수</th><th>시간</th><th>거리</th></tr></thead><tbody>' +
+      SPORTS.map(s => {
+        const u = unconf.filter(w => w.sport === s).length;
+        return `<tr data-sport="${s}"><td><span class="mv-ic" style="${sportVars(s)}">${icon(s, '')}</span>${label(s)}</td><td>${sportCnt[s]}회${u ? ` <small class="wait">+확인 전 ${u}</small>` : ''}</td><td>${U.dur(sportMin[s])}</td><td>${kmFmt(s, sportKm[s])}</td></tr>`;
+      }).join('') +
+      `<tr class="sum"><td>훈련 합계</td><td>${doneCount}회</td><td>${U.dur(totalMin)}</td><td></td></tr></tbody>` +
+      `<tbody class="mv"><tr class="sub-h"><td colspan="4">운동 이동</td></tr>` +
+      modes.map(md2 => {
+        const ms = moves.filter(m => m.mode === md2), mins = ms.map(mvMin), known = mins.filter(v => v != null);
+        return `<tr><td><span class="mv-ic mv-ic-move">${md2 === '전기자전거' ? icon('bike', '') : '🚗'}</span>${esc(md2)}</td><td>${ms.length}회</td><td>${known.length ? U.dur(sum(known)) : '–'}${known.length < ms.length ? ' <small>일부 미확인</small>' : ''}</td><td>${sum(ms, m => m.km).toFixed(1)}km</td></tr>`;
+      }).join('') + '</tbody></table>';
+    const eb = moves.filter(m => m.mode === '전기자전거');
+    const ebDays = [...new Set(eb.map(m => m.date))];
+    h += `<p class="chart-sum">전기자전거 운동 이동 <b>${sum(eb, m => m.km).toFixed(1)}km · ${U.dur(sum(eb.map(mvMin).filter(v => v != null)))}</b>` +
+      (ebDays.length ? ` (${ebDays.map(d => dow(d)).join('·')}, 하루 평균 ${U.dur(Math.round(sum(eb.map(mvMin).filter(v => v != null)) / ebDays.length))})` : '') +
+      '. 이동 시간은 훈련 시간 합계에 넣지 않았어요.</p>';
+    $('moveTable').innerHTML = h;
   })();
 
   /* ---------- ④ 강도와 부하 ---------- */
@@ -342,11 +370,14 @@
     const wakes = sleepRows.filter(s => s.wake).map(s => toMinOfDay(s.wake));
     const wAvg = sum(wakes) / wakes.length;
     const weights = S.weight.filter(w => w.date >= S.week.start && w.date <= S.week.end);
+    const beds = sleepRows.filter(s => s.start);
+    const bedRel = s => { const m = toMinOfDay(s.start); return m < 720 ? m + 1440 : m; }; // 자정 넘김 보정
+    const latest = beds.reduce((a, b) => (bedRel(b) > bedRel(a) ? b : a), beds[0]);
     $('recoveryStats').innerHTML = [
-      { k: '평균 수면', v: durHtml(Math.round(sleepAvg)), s: `${sleepKnown.length}일 자료 · 지난주 ${prev ? U.dur(prev.sleepAvgMin) : '–'}` },
-      { k: '평균 기상 시각', v: `${String(Math.floor(wAvg / 60)).padStart(2, '0')}:${String(Math.round(wAvg % 60)).padStart(2, '0')}`, s: `${wakes.length}일 기준` },
-      { k: '평균 체중', v: weights.length ? `${(sum(weights, w => w.kg) / weights.length).toFixed(1)}<small>kg</small>` : '–', s: `측정 ${weights.length}회` },
-      { k: '최단 수면', v: durHtml(minDay.actualMin), s: `${dow(minDay.wakeDate)}요일 기상` }
+      { k: '평균 실제 수면', v: durHtml(Math.round(sleepAvg)), s: `자료 있는 날 ${sleepKnown.length}/7 · 지난주 ${prev ? U.dur(prev.sleepAvgMin) : '–'}` },
+      { k: '평균 기상 시각', v: `${String(Math.floor(wAvg / 60)).padStart(2, '0')}:${String(Math.round(wAvg % 60)).padStart(2, '0')}`, s: `기상 시각 있는 날 ${wakes.length}/7` },
+      { k: '평균 체중', v: weights.length ? `${(sum(weights, w => w.kg) / weights.length).toFixed(1)}<small>kg</small>` : '–', s: `측정 ${weights.length}회 (${weights.map(w => dow(w.date)).join('·')})` },
+      { k: '가장 늦은 취침', v: latest ? U.hhmm(latest.start) : '–', s: latest ? `${dow(latest.wakeDate)}요일 기상 · 수면 ${U.dur(latest.actualMin)}` : '' }
     ].map(m => `<div class="mini"><span class="k">${m.k}</span><span class="big">${m.v}</span><span class="s">${m.s}</span></div>`).join('');
   })();
 
@@ -375,11 +406,25 @@
       });
       $('mealBand').innerHTML = h;
       const list = meals.filter(m => m.date === sel);
-      $('mealDetail').innerHTML = sel ? `<ul class="md-list">${list.map(m => `<li>${face(m.rating)}<span class="t">${m.time || '시각 없음'}</span><span>${esc(m.meal)} · ${esc(m.food)} <small>${U.ratingLabel[m.rating] || '미평가'}</small></span></li>`).join('') || '<li>기록 없음</li>'}</ul>` : '';
+      $('mealDetail').innerHTML = sel ? `<ul class="md-list">${list.map(m => `<li>${face(m.rating)}<span class="t">${m.time || '시각 없음'}</span><span>${esc(m.meal)}${m.preset ? ` <span class="tag tag-cand">${esc(m.preset)}</span>` : ''} · ${esc(m.food)} <small>${U.ratingLabel[m.rating] || '미평가'}${m.with ? ` · ${esc(m.with)}` : ''}</small></span></li>`).join('') || '<li>기록 없음</li>'}</ul>` : '';
     }
     $('mealBand').addEventListener('click', e => { const b = e.target.closest('.mb-h'); if (b) { sel = sel === b.dataset.d ? null : b.dataset.d; draw(); } });
     draw();
     $('faceLegend').innerHTML = Object.keys(FACE).map(k => `<li>${face(k)}${U.ratingLabel[k]}</li>`).join('') + `<li>${face(null)}미기록</li><li style="width:100%">정식 식단 캐릭터는 식단 샘플에서 제작 중 · 평가 단계는 기록 값을 그대로 표시</li>`;
+
+    // '아침 기본' 지킨 날: preset 필드 기준, 아침 기록이 없으면 '기록 없음'(지키지 않음과 구분)
+    const presetName = (meals.find(m => m.preset) || {}).preset;
+    if (presetName) {
+      const st = days.map(d => {
+        const b = meals.filter(m => m.date === d.date && m.meal === '아침');
+        return { d, b, kind: b.some(m => m.preset === presetName) ? 'ok' : b.length ? 'other' : 'none' };
+      });
+      const ok = st.filter(x => x.kind === 'ok').length;
+      const ex = meals.find(m => m.preset === presetName);
+      $('presetBreakfast').innerHTML = `<p class="preset-num"><b>${ok}</b><small>/7일</small> <span>${esc(presetName)} · ${esc(ex.food)}</span></p><div class="preset-days">` +
+        st.map(x => `<span class="pd ${x.kind}" tabindex="0" data-tip="${esc(`${x.d.day}요일 아침: ${x.b.map(m => m.food).join(', ') || '기록 없음'}`)}"><b>${x.d.day}</b>${x.kind === 'ok' ? icon('check', '') : x.kind === 'other' ? '<i>다름</i>' : '<i>?</i>'}</span>`).join('') +
+        `</div><p class="hint">다른 아침 ${st.filter(x => x.kind === 'other').length}일 · 아침 기록 없음 ${st.filter(x => x.kind === 'none').length}일</p>`;
+    } else $('presetBreakfast').innerHTML = '<p class="hint">반복 식단(preset) 기록 없음</p>';
 
     // 좋았던/아쉬웠던 끼니: 평가가 가장 높은/낮은 끼니 중 가장 최근
     const rank = { great: 5, good: 4, okay: 3, meh: 2, bad: 1 };
