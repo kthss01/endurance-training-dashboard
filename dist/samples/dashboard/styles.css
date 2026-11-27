@@ -176,7 +176,6 @@ section.card { margin-bottom: 20px; }
 .sessions { display: grid; gap: 6px; flex: 1; align-content: start; }
 
 .sess {
-  --c: var(--rest); --cs: var(--rest-soft);
   position: relative; display: flex; align-items: flex-start; gap: 7px; padding: 8px 8px; border-radius: 10px; min-height: 58px;
   border: 1.5px solid transparent; min-width: 0;
 }
@@ -188,10 +187,7 @@ section.card { margin-bottom: 20px; }
 .sess-meta s { opacity: .8; }
 .st { display: inline-flex; align-items: center; gap: 2px; font-size: .66rem; font-weight: 700; white-space: nowrap; }
 .st .ico { width: 12px; height: 12px; stroke-width: 2.6; }
-.sess > .st { position: absolute; right: 6px; top: 6px; }
 .key { color: #E8A100; margin-left: 3px; font-size: .78rem; }
-.sess .sess-body strong { padding-right: 34px; }
-.state-legend .sess-body strong { padding-right: 0; }
 
 /* 완료: 종목 색으로 꽉 찬 카드 + ✓ */
 .s-done { background: var(--c); color: #fff; }
@@ -218,6 +214,30 @@ section.card { margin-bottom: 20px; }
 /* 휴식 */
 .s-rest { background: var(--rest-soft); color: #5D736C; }
 .s-rest .sess-ico { background: #fff; color: var(--rest); }
+
+/* 선택 안 한 후보: 미실행과 다르게 옅게만 */
+.s-skipped { border: 1.5px dashed var(--line); background: transparent; color: var(--muted); opacity: .6; }
+.s-skipped .sess-ico { background: var(--rest-soft); color: var(--rest); }
+.s-skipped .st { color: var(--muted); }
+
+/* 하루 2세션 배치(오전 / 오후·저녁) */
+.slot { display: grid; gap: 5px; }
+.slot + .slot { padding-top: 6px; border-top: 1px dashed var(--line); }
+.slot-l { font-size: .62rem; font-weight: 700; letter-spacing: .08em; color: var(--muted); }
+.slot-empty { font-size: .68rem; color: var(--unknown); padding: 2px 0 4px; }
+.where { display: flex; flex-wrap: wrap; align-items: center; gap: 3px 5px; font-size: .62rem; font-weight: 700; opacity: .85; margin-bottom: 1px; }
+.where .st { margin-left: auto; }
+.place { padding: 0 5px; border-radius: 4px; background: rgba(15, 61, 51, .07); font-weight: 500; white-space: nowrap; }
+.s-done .place { background: rgba(255, 255, 255, .22); }
+.kind { padding: 0 5px; border-radius: 4px; border: 1px solid currentColor; font-weight: 700; }
+.s-done .kind { border-color: rgba(255, 255, 255, .7); }
+.s-planned.cand { border-style: dotted; }
+
+/* 주간 운동 이동 */
+.moves { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; font-size: .78rem; padding: 9px 12px; border-radius: 10px; background: var(--bike-soft); margin-bottom: 12px; }
+.moves .ico { width: 18px; height: 18px; color: var(--bike); }
+.moves .ml { font-weight: 700; }
+.moves .move b { font-weight: 700; }
 
 .day-bars { margin-top: 2px; }
 .dbar { position: relative; height: 12px; border-radius: 6px; background: var(--rest-soft); overflow: hidden; }

@@ -19,7 +19,7 @@
 
   /* ── 이 화면에서만 쓰는 샘플 보조값 (공통 데이터에 없는 값, 합성) ── */
   // 주말 점검에서 '생략'으로 확인된 계획 — SAMPLE.weeklyReview.patterns 3번 근거. 점검 전에는 '미기록'으로 둔다
-  const CONFIRMED_SKIPS = new Set(['2026-12-03|템포 러닝']);
+  const CONFIRMED_SKIPS = new Set(['2026-12-03|Zwift']);
   // 지난 7주 계획 총량(분) — 추세 차트 점선용 합성값. 기준 주는 SAMPLE.plan 합계로 계산한다
   const PAST_PLAN_MIN = [420, 450, 450, 480, 510, 540, 480];
   // 시간당 탄수화물 목표 — weeklyReview.patterns 2번 '목표(60g)' 근거, 라이딩에만 적용
@@ -54,8 +54,20 @@
     planned: { label: '계획', ico: 'clock' },
     missed: { label: '미실행', ico: 'x' },
     unknown: { label: '미기록', ico: 'q' },
+    skipped: { label: '선택 안 함', ico: 'dash' },
     rest: { label: '휴식', ico: 'rest' }
   };
+  // 상태 라벨: 참석 상태가 '미확인'이면 미기록 대신 '미확인', 불참이면 '불참'
+  const stateLabel = (s) => (s.status === 'unknown' && s.w && s.w.attendance === '미확인' ? '미확인'
+    : s.status === 'missed' && s.w && s.w.attendance === '불참' ? '불참' : STATE[s.status].label);
+  // 기타 운동 하위 아이콘 (지상훈련·필라테스·계단), 없으면 덤벨
+  const subIcon = (s) => {
+    if (s.sport !== 'other' && !(s.w && s.w.sport === 'other')) return s.w && s.actualMin ? s.w.sport : s.sport;
+    const t = (s.w && s.w.subType) || s.title;
+    return /지상훈련/.test(t) ? 'ground' : /필라테스/.test(t) ? 'pilates' : /계단/.test(t) ? 'stairs' : 'other';
+  };
+  // 계획 수에 넣을 세션: 기본·변경 전부 + 실제로 한 후보 (안 한 후보는 미실행이 아님)
+  const counted = (s) => s.kind !== 'candidate' || s.actualMin > 0;
 
   /* ── 시점별 상태 계산 ── */
   function compute(viewKey) {
@@ -68,15 +80,16 @@
     const sessions = S.plan.map((p) => {
       const w = p.workoutId ? byId[p.workoutId] : null;
       let status;
-      if (w && isDone(w)) {
-        // 종목이 바뀌었거나 시간이 계획과 30% 넘게 다르면 '변경'
-        const changed = w.sport !== p.sport || Math.abs(w.deviceMin - p.plannedMin) / p.plannedMin > 0.3;
-        status = changed ? 'changed' : 'done';
-      } else if (w && w.attendance === '불참' && dayStart(p.date) <= now) status = 'missed';
+      const slotStart = ms(`${p.date}T${p.time || '23:59'}+09:00`);
+      if (w && isDone(w)) status = w.sport !== p.sport ? 'changed' : 'done';
+      else if (p.kind === 'change' && slotStart <= now) status = 'changed'; // 그 주 변경으로 대체된 기본 일정
+      else if (w && w.attendance === '불참' && dayStart(p.date) <= now) status = 'missed';
+      else if (w && w.attendance === '미확인' && slotStart <= now) status = 'unknown'; // 했다고 했지만 기록 확인 전
       else if (dayEnd(p.date) > now) status = 'planned';
+      else if (p.kind === 'candidate') status = 'skipped'; // 후보는 안 해도 미실행이 아님
       else if (V.reviewDone && CONFIRMED_SKIPS.has(`${p.date}|${p.title}`)) status = 'missed';
-      else status = 'unknown'; // 지난 날인데 기록도 확인도 없음 → 추정하지 않고 미기록
-      const actualMin = status === 'done' || status === 'changed' ? w.deviceMin : 0;
+      else status = 'unknown'; // 지난 날인데 기록도 확인도 없음(또는 참석 미확인) → 추정하지 않음
+      const actualMin = w && isDone(w) ? w.deviceMin : 0;
       return { ...p, w, status, actualMin };
     });
     // 계획에 없던 실제 운동(현재 샘플에는 없음)은 '변경'으로 추가
@@ -87,22 +100,30 @@
 
     const bySport = {};
     SPORTS.forEach((sp) => { bySport[sp] = { plan: 0, actual: 0, km: 0, count: 0 }; });
-    sessions.forEach((s) => { bySport[s.sport].plan += s.plannedMin; });
+    sessions.filter(counted).forEach((s) => { bySport[s.sport].plan += s.plannedMin; });
     sessions.filter((s) => s.actualMin > 0).forEach((s) => {
       const b = bySport[s.w.sport]; b.actual += s.actualMin; b.km += s.w.distanceKm || 0; b.count += 1;
     });
 
-    const count = (st) => sessions.filter((s) => s.status === st).length;
+    const cnt = sessions.filter(counted);
+    // 주간 운동 이동(전기자전거 등) — 출퇴근과 별도로 운동 이동만 집계
+    const moves = (S.moves || []).filter((m) => ms(`${m.date}T${m.arrive || '23:59'}+09:00`) <= now);
+    const moveBy = {};
+    moves.forEach((m) => {
+      const b = moveBy[m.mode] || (moveBy[m.mode] = { km: 0, n: 0, min: 0 });
+      b.km += m.km; b.n += 1;
+      if (m.depart && m.arrive) b.min += minOfDay(`T${m.arrive}`) - minOfDay(`T${m.depart}`);
+    });
     return {
-      V, viewKey, now, today, sessions, bySport,
-      planTotal: sum(sessions, (s) => s.plannedMin),
+      V, viewKey, now, today, sessions, bySport, moveBy,
+      planTotal: sum(cnt, (s) => s.plannedMin),
       actualTotal: sum(sessions, (s) => s.actualMin),
       kmTotal: sum(SPORTS, (sp) => bySport[sp].km),
-      doneCount: count('done') + count('changed'),
-      plannedCount: S.plan.length,
-      keyTotal: S.plan.filter((p) => p.key).length,
-      keyDone: sessions.filter((s) => s.key && s.actualMin > 0).length,
-      remainingMin: sum(sessions.filter((s) => s.status === 'planned'), (s) => s.plannedMin)
+      doneCount: sessions.filter((s) => s.actualMin > 0).length,
+      plannedCount: cnt.length,
+      keyTotal: cnt.filter((s) => s.key).length,
+      keyDone: cnt.filter((s) => s.key && s.actualMin > 0).length,
+      remainingMin: sum(sessions.filter((s) => s.status === 'planned' && s.kind !== 'candidate'), (s) => s.plannedMin)
     };
   }
 
@@ -155,20 +176,23 @@
 
   /* ── 개요: 세션 진행 ── */
   function renderStats(st) {
-    const ordered = [...st.sessions].sort((a, b) => a.date.localeCompare(b.date));
-    const pips = ordered.map((s, i) => `<span class="pip s-${s.status} sp-${s.sport}" style="--i:${i}" title="${dow(s.date)} ${esc(s.title)} · ${STATE[s.status].label}"></span>`).join('');
+    // 계획 수에 들어가는 세션만 칸으로 (안 한 후보는 제외)
+    const ordered = st.sessions.filter((s) => counted(s) || s.status === 'planned')
+      .sort((a, b) => (a.date + (a.time || '')).localeCompare(b.date + (b.time || '')));
+    const pips = ordered.map((s, i) => `<span class="pip s-${s.status} sp-${s.sport}" style="--i:${i}" title="${dow(s.date)} ${s.time || ''} ${esc(s.title)} · ${stateLabel(s)}"></span>`).join('');
     const missed = st.sessions.filter((s) => s.status === 'missed');
     const unknown = st.sessions.filter((s) => s.status === 'unknown');
-    const issues = [
-      ...missed.map((s) => `${dow(s.date)} ${s.title} ${s.w && s.w.attendance === '불참' ? '불참' : '미실행'}`),
-      ...unknown.map((s) => `${dow(s.date)} ${s.title} 미기록`)
-    ];
+    const issues = [...missed, ...unknown].map((s) => `${dow(s.date)} ${s.title} ${stateLabel(s)}`);
     const alert = issues.length
-      ? `<div class="alert-line">${icon('x')}<span><b>${issues.join(' · ')}</b>${unknown.length ? ' — 미기록은 주말 점검에서 확인' : ''}</span></div>`
+      ? `<div class="alert-line">${icon('x')}<span><b>${issues.join(' · ')}</b>${unknown.length ? ' — 미기록·미확인은 주말 점검에서 확인' : ''}</span></div>`
       : `<div class="alert-line ok">${icon('check')}<span>빠진 세션 없이 진행 중이에요.</span></div>`;
+    const skipped = st.sessions.filter((s) => s.status === 'skipped').length;
+    // 운동 이동 합계 (전기자전거 등)
+    const moveHTML = Object.entries(st.moveBy).map(([mode, b]) =>
+      `<span class="move"><b>${esc(mode)}</b> ${b.km.toFixed(1)}km · ${b.n}회${b.min ? ` · ${U.dur(b.min)}` : ''}</span>`).join('');
 
     // 기록 완전성 (OPERATIONS.md 주말 점검 5번)
-    const swimLessons = st.sessions.filter((s) => s.sport === 'swim');
+    const swimLessons = st.sessions.filter((s) => s.title === '수영 강습');
     const lessonDone = swimLessons.filter((s) => s.actualMin > 0).length;
     const sleepRows = S.sleep.filter((r) => ms(r.wake) <= st.now);
     const sleepFull = sleepRows.filter((r) => r.actualMin != null).length;
@@ -181,13 +205,14 @@
     $('#statsBody').innerHTML = `
       <div class="big-line"><strong class="tnum"><span class="count" data-to="${st.doneCount}">0</span></strong><span class="of">/ ${st.plannedCount} 세션 완료</span></div>
       <div class="pips" style="--n:${ordered.length}" aria-hidden="true">${pips}</div>
-      <div class="pip-key">${['done', 'planned', 'missed', 'unknown'].map((k) => `<span><span class="pip s-${k} sp-run"></span>${STATE[k].label}</span>`).join('')}</div>
+      <div class="pip-key">${['done', 'changed', 'planned', 'missed', 'unknown'].map((k) => `<span><span class="pip s-${k} sp-run"></span>${STATE[k].label}</span>`).join('')}${skipped ? `<span>· 선택 안 한 후보 ${skipped}개 제외</span>` : ''}</div>
       <div class="metrics">
         <div class="metric"><span>훈련 시간</span><strong class="tnum"><span class="count" data-to="${st.actualTotal}" data-fmt="dur">0</span></strong><small>/ ${U.dur(st.planTotal)} 계획</small></div>
         <div class="metric"><span>거리</span><strong class="tnum"><span class="count" data-to="${st.kmTotal.toFixed(1)}" data-dec="1">0</span><small class="u">km</small></strong><small>수영 ${st.bySport.swim.km.toFixed(2)}km 포함</small></div>
         <div class="metric"><span>핵심 세션 ★</span><strong class="tnum"><span class="count" data-to="${st.keyDone}">0</span> / ${st.keyTotal}</strong><small>${st.remainingMin ? `남은 계획 ${U.dur(st.remainingMin)}` : '이번 주 마감'}</small></div>
       </div>
       ${alert}
+      <div class="moves" aria-label="주간 운동 이동">${icon('bike')}<span class="ml">운동 이동</span>${moveHTML || '<span class="move">기록 없음</span>'}</div>
       <div class="complete" aria-label="기록 완전성">
         <span>수영 강습 <b>${lessonDone}/${swimLessons.length}</b> 참석</span>
         <span class="${sleepFull < sleepRows.length ? 'part' : ''}">수면 <b>${sleepFull}/${elapsed}</b>일${sleepRows.length > sleepFull ? ` · ${sleepRows.length - sleepFull}일 기상만` : ''}</span>
@@ -209,18 +234,20 @@
         if (w.distanceKm) bits.push(`${w.distanceKm}km`);
         return bits.join(' · ');
       }
-      if (s.status === 'changed') return `<s>${plan}${s.unplanned ? '' : ` ${esc(s.title)}`}</s> → ${U.dur(s.actualMin)}`;
+      if (s.status === 'changed') return s.actualMin ? `<s>${plan}</s> → ${U.dur(s.actualMin)}` : `<s>${plan}</s> · ${esc(s.note || '변경')}`;
       if (s.status === 'missed') return `${plan} · ${s.w && s.w.memo ? esc(s.w.memo) : '주말 점검에서 생략 확인'}`;
-      if (s.status === 'unknown') return `${plan} · 기록 없음, 확인 필요`;
+      if (s.status === 'unknown') return `${plan} · ${s.w && s.w.memo ? esc(s.w.memo) : '기록 없음, 확인 필요'}`;
+      if (s.status === 'skipped') return `${plan} · 후보, 이번 주는 선택 안 함`;
       return plan;
     })();
     const stt = STATE[s.status];
-    const label = s.status === 'missed' && s.w && s.w.attendance === '불참' ? '불참' : stt.label;
+    const label = stateLabel(s);
     const title = s.status === 'changed' && s.w && !s.unplanned ? s.w.name : s.title;
-    return `<div class="sess s-${s.status} sp-${s.sport}" title="${LABEL[s.sport]} · ${esc(title)} · ${label}">
-      <span class="sess-ico">${icon(s.sport)}</span>
-      <div class="sess-body"><strong>${esc(title)}${s.key ? '<span class="key" aria-label="핵심 세션">★</span>' : ''}</strong><span class="sess-meta">${meta}</span></div>
-      <span class="st">${icon(stt.ico)}${label}</span>
+    const kindTag = s.kind === 'candidate' ? '<span class="kind">후보</span>' : '';
+    const where = `${s.time ? `<span class="tnum">${s.time}</span>` : ''}${s.place ? `<span class="place">${esc((s.w && s.w.place) || s.place)}</span>` : ''}`;
+    return `<div class="sess s-${s.status} sp-${s.sport} ${s.kind === 'candidate' ? 'cand' : ''}" title="${LABEL[s.sport]} · ${esc(title)} · ${label}${s.kind ? ` · ${U.planKindLabel[s.kind]}` : ''}">
+      <span class="sess-ico">${icon(subIcon(s))}</span>
+      <div class="sess-body"><span class="where">${where}${kindTag}<span class="st">${icon(stt.ico)}${label}</span></span><strong>${esc(title)}${s.key ? '<span class="key" aria-label="핵심 세션">★</span>' : ''}</strong><span class="sess-meta">${meta}</span></div>
     </div>`;
   }
 
@@ -228,7 +255,7 @@
     // 3.3 상태 규칙 범례 — 실제 화면과 같은 스타일의 축소판
     const demo = [
       ['done', 'run', '꽉 찬 종목 색'], ['changed', 'bike', '줄무늬 + 취소선'], ['planned', 'swim', '점선 테두리'],
-      ['missed', 'run', '회색 + 취소선'], ['unknown', 'swim', '회색 점선 + ?'], ['rest', 'rest', '달 아이콘']
+      ['missed', 'run', '회색 + 취소선'], ['unknown', 'swim', '미기록·미확인: 회색 점선 + ?'], ['skipped', 'bike', '안 한 후보: 옅게'], ['rest', 'rest', '달 아이콘']
     ];
     $('#stateLegend').innerHTML = demo.map(([s, sp, desc]) => `<li><span class="sess s-${s} sp-${sp}"><span class="sess-ico">${icon(sp === 'rest' ? 'rest' : sp)}</span><span class="st">${icon(STATE[s].ico)}${STATE[s].label}</span></span>${desc}</li>`).join('');
   }
@@ -236,21 +263,26 @@
   function renderWeek(st, filter) {
     const days = U.weekDates();
     const perDay = days.map((d) => st.sessions.filter((s) => s.date === d.date && (filter === 'all' || s.sport === filter)));
-    const maxMin = Math.max(60, ...perDay.map((ss) => Math.max(sum(ss, (s) => s.plannedMin), sum(ss, (s) => s.actualMin))));
+    // 계획 막대에는 기본·변경 + 실제로 한 후보만 (안 한 후보·예정 후보는 카드로만 표시)
+    const planOf = (ss) => sum(ss.filter(counted), (s) => s.plannedMin);
+    const maxMin = Math.max(60, ...perDay.map((ss) => Math.max(planOf(ss), sum(ss, (s) => s.actualMin))));
+    // 하루 2세션 배치: 12시 이전은 오전, 이후는 오후·저녁
+    const slots = (ss) => [['오전', ss.filter((s) => (s.time || '12:00') < '12:00')], ['오후·저녁', ss.filter((s) => (s.time || '12:00') >= '12:00')]]
+      .map(([l, xs]) => `<div class="slot"><span class="slot-l">${l}</span>${xs.length ? xs.map(sessionHTML).join('') : '<span class="slot-empty">일정 없음</span>'}</div>`).join('');
     $('#weekGrid').innerHTML = days.map((d, i) => {
       const ss = perDay[i];
       const isToday = d.date === st.today;
       const future = dayStart(d.date) > st.now;
-      const planMin = sum(ss, (s) => s.plannedMin), actMin = sum(ss, (s) => s.actualMin);
+      const planMin = planOf(ss), actMin = sum(ss, (s) => s.actualMin);
       const body = ss.length
-        ? ss.map(sessionHTML).join('')
+        ? slots(ss)
         : `<div class="sess s-rest sp-rest"><span class="sess-ico">${icon('rest')}</span><div class="sess-body"><strong>${filter === 'all' ? '휴식일' : '해당 종목 없음'}</strong><span class="sess-meta">${filter === 'all' ? '의도한 휴식' : '다른 종목 일정'}</span></div></div>`;
       // 막대 한 층의 폭 = 그날 분 / 주간 최대 분, 층 안의 조각 = 세션 분 / 그날 분
       const seg = (sp, min, total) => `<i class="sp-${sp}" style="width:${(min / total) * 100}%"></i>`;
       const bars = ss.length ? `
         <div class="day-bars" role="img" aria-label="계획 ${planMin}분, 실제 ${actMin}분">
           <div class="dbar">
-            <div class="lay plan" style="--w:${(planMin / maxMin) * 100}%">${ss.filter((s) => s.plannedMin).map((s) => seg(s.sport, s.plannedMin, planMin)).join('')}</div>
+            <div class="lay plan" style="--w:${(planMin / maxMin) * 100}%">${ss.filter((s) => counted(s) && s.plannedMin).map((s) => seg(s.sport, s.plannedMin, planMin)).join('')}</div>
             <div class="lay act" style="--w:${(actMin / maxMin) * 100}%">${ss.filter((s) => s.actualMin).map((s) => seg(s.w.sport, s.actualMin, actMin)).join('')}</div>
           </div>
           <div class="dbar-label tnum"><span>실제 <b>${U.dur(actMin)}</b></span><span>계획 ${U.dur(planMin)}</span></div>
@@ -467,7 +499,7 @@
       return `<div class="meal-day ${future ? 'future' : ''}"><span>${d.day}</span><div class="dots">${dots}</div></div>`;
     }).join('');
     $('#fuelBody').innerHTML = `
-      ${fuelBlocks || '<div class="empty">아직 보급 기록이 없어요. 토요일 지구력 라이딩과 일요일 롱런에서 기록될 예정이에요.</div>'}
+      ${fuelBlocks || '<div class="empty">아직 훈련 중 보급 기록이 없어요.</div>'}
       <div class="meal-strip"><h3>요일별 끼니 기록</h3><div class="meal-days">${strip}</div>
         <div class="rate-key">${Object.entries(U.ratingLabel).map(([k, v]) => `<span><i class="r-${k}"></i>${v}</span>`).join('')}<span>◆ 보급</span></div>
       </div>`;
