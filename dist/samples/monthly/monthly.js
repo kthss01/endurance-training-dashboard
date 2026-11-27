@@ -191,8 +191,9 @@
     return `<div class="wk-sum${st.ended ? '' : ' is-current'}" aria-label="${label}">
       <div class="wk-ring">${ringSVG(st.rate, { label })}<span class="wk-pct num">${pct}</span></div>
       <div class="wk-text">
+        ${st.ended ? '' : '<b class="wk-rate is-live">진행 중</b>'}
         <span class="wk-time num">${dur(st.min)}</span>
-        <span class="wk-count num">${st.done}/${st.planned}회${st.ended ? '' : ' · 진행 중'}</span>
+        <span class="wk-count num">${st.done}/${st.planned}회 완료</span>
       </div>
     </div>`;
   }
@@ -254,10 +255,215 @@
     ).join('');
   }
 
+  /* ── 기록 완전성 (하루 단위, 지금까지 기록돼 있어야 할 것만 센다) ──
+   * 수면: 실제 수면 분 / 식단: 아침·점심·저녁 행(10·14·21시 이후부터 기대) / 체중: 월·수·금(09시 이후)
+   * 운동: 끝났어야 할 기본 일정에 참석·불참이 적힌 운동 행 (변경된 원래 계획·후보는 제외)
+   */
+  const MEAL_DUE = { 아침: '10:00', 점심: '14:00', 저녁: '21:00' };
+  const passed = (date, hhmm) => new Date(`${date}T${hhmm}:00+09:00`).getTime() <= NOW_MS;
+  function completenessOf(d) {
+    const c = { sleep: [0, 0], meal: [0, 0], weight: [0, 0], workout: [0, 0] };
+    if (d.isFuture) return c;
+    c.sleep = [d.sleep?.actualMin != null ? 1 : 0, 1];
+    Object.entries(MEAL_DUE).forEach(([meal, due]) => {
+      if (!passed(d.date, due)) return;
+      c.meal[1]++;
+      if (d.meals.some(m => m.meal === meal)) c.meal[0]++;
+    });
+    if ([1, 3, 5].includes(d.dow) && passed(d.date, '09:00')) c.weight = [d.weight ? 1 : 0, 1];
+    d.sessions.forEach(s => {
+      if (!s.p || s.p.kind !== 'base' || !isDue(s.p)) return;
+      c.workout[1]++;
+      if (s.w && (s.w.attendance === '참석' || s.w.attendance === '불참')) c.workout[0]++;
+    });
+    return c;
+  }
+  DAYS.forEach(d => {
+    d.comp = completenessOf(d);
+    const got = Object.values(d.comp).reduce((a, v) => a + v[0], 0), exp = Object.values(d.comp).reduce((a, v) => a + v[1], 0);
+    d.compGot = got; d.compExp = exp;
+    d.active = d.sessions.some(s => s.status === 'done');
+  });
+  const ELAPSED = DAYS.filter(d => !d.isFuture);
+
+  /* ── 연속 기록 (스트릭) ──────────────────────────────────────
+   * 운동 연속: 완료 세션이 하루 1개 이상인 날이 이어진 수. 오늘 아직 완료가 없으면 어제부터 센다.
+   * 기록 연속: 그날 기대한 기록(수면·식단·체중·운동 출석)이 모두 채워진 날이 이어진 수.
+   */
+  function streak(test) {
+    let i = ELAPSED.length - 1;
+    if (!test(ELAPSED[i])) i--; // 오늘은 아직 진행 중일 수 있음
+    const days = [];
+    for (; i >= 0 && test(ELAPSED[i]); i--) days.push(ELAPSED[i]);
+    let best = 0, run = 0;
+    ELAPSED.forEach(d => { run = test(d) ? run + 1 : 0; best = Math.max(best, run); });
+    return { current: days.length, best, days };
+  }
+  const STREAK_WORK = streak(d => d.active);
+  const STREAK_LOG = streak(d => d.compExp > 0 && d.compGot === d.compExp);
+  STREAK_WORK.days.forEach(d => { d.streak = true; });
+
+  function renderStreaks() {
+    const item = (cls, ic, label, s, unit, hint) => `<div class="streak ${cls}" title="${esc(hint)}">
+      ${icon(ic, 'ic streak-ic')}
+      <div><span class="streak-label">${label}</span><b class="num">${s.current}<span class="unit">${unit}</span></b><span class="streak-best num">최장 ${s.best}${unit}</span></div>
+    </div>`;
+    $('#streaks').innerHTML =
+      item('is-work', 'flame', '운동 연속', STREAK_WORK, '일', '완료 세션이 있는 날이 이어진 수(달력 칸 아래 초록 띠)') +
+      item('is-log', 'book', '기록 연속', STREAK_LOG, '일', '수면·식단·체중·운동 출석 기록이 모두 채워진 날이 이어진 수');
+  }
+
+  /* ── 월 요약 ─────────────────────────────────────────────── */
+  function monthStats() {
+    const sessions = ELAPSED.flatMap(d => d.sessions);
+    const done = sessions.filter(s => s.status === 'done');
+    const sports = SPORTS.map(sp => {
+      const ds = done.filter(s => s.sport === sp);
+      return { sport: sp, count: ds.length, min: ds.reduce((a, s) => a + (s.w?.deviceMin || 0), 0),
+        km: round1(ds.reduce((a, s) => a + (s.w?.distanceKm || 0), 0)), hasKm: sp !== 'other' };
+    });
+    const planned = sessions.filter(countsAsPlanned).length;
+    const attend = group => {
+      const g = sessions.filter(s => s.p?.group === group && isDue(s.p));
+      return { total: g.length, done: g.filter(s => s.status === 'done').length,
+        missed: g.filter(s => s.status === 'missed').length,
+        open: g.filter(s => s.status === 'unknown' || s.status === 'unlogged').length };
+    };
+    const sleeps = ELAPSED.map(d => d.sleep?.actualMin).filter(v => v != null);
+    const weights = ELAPSED.filter(d => d.weight).map(d => ({ date: d.date, kg: d.weight.kg }));
+    const weightExp = ELAPSED.reduce((a, d) => a + d.comp.weight[1], 0);
+    const comp = {};
+    ['sleep', 'meal', 'weight', 'workout'].forEach(k => {
+      comp[k] = ELAPSED.reduce((a, d) => [a[0] + d.comp[k][0], a[1] + d.comp[k][1]], [0, 0]);
+    });
+    const got = Object.values(comp).reduce((a, v) => a + v[0], 0), exp = Object.values(comp).reduce((a, v) => a + v[1], 0);
+    return {
+      sports, done: done.length, planned, rate: planned ? done.length / planned : null,
+      lesson: attend('lesson'), ground: attend('ground'),
+      sleepAvg: sleeps.length ? Math.round(sleeps.reduce((a, v) => a + v, 0) / sleeps.length) : null,
+      sleepDays: sleeps.length, days: ELAPSED.length,
+      weights, weightExp, comp, compRate: exp ? got / exp : null, compGot: got, compExp: exp
+    };
+  }
+  const MS = monthStats();
+
+  function attendHTML(title, days, a, color) {
+    const rate = a.total ? a.done / a.total : null;
+    const notes = [a.missed && `미실행 ${a.missed}`, a.open && `미확인·미기록 ${a.open}`].filter(Boolean).join(' · ');
+    return `<div class="att">
+      <div class="att-ring">${ringSVG(rate, { size: 64, stroke: 7, color, label: `${title} 출석 ${a.done}/${a.total}회` })}<span class="att-pct num">${rate == null ? '–' : Math.round(rate * 100) + '%'}</span></div>
+      <div class="att-text"><b>${title}</b><span class="muted">${days}</span><span class="num att-n">${a.done}<span class="unit">/${a.total}회 참석</span></span>${notes ? `<span class="att-note">${notes}</span>` : ''}</div>
+    </div>`;
+  }
+
+  function weightSpark(ws) {
+    if (ws.length < 2) return '';
+    const W = 160, H = 44, P = 5;
+    const idx = d => M.dates.indexOf(d);
+    const x0 = idx(ws[0].date), x1 = idx(ws.at(-1).date);
+    const kgs = ws.map(w => w.kg), lo = Math.min(...kgs) - 0.15, hi = Math.max(...kgs) + 0.15;
+    const px = d => P + (idx(d) - x0) / Math.max(1, x1 - x0) * (W - 2 * P);
+    const py = kg => P + (hi - kg) / (hi - lo) * (H - 2 * P);
+    const pts = ws.map(w => `${px(w.date).toFixed(1)},${py(w.kg).toFixed(1)}`);
+    return `<svg class="spark" viewBox="0 0 ${W} ${H}" role="img" aria-label="체중 측정 ${ws.length}회 추이">
+      <polyline points="${pts.join(' ')}"/>
+      ${ws.map(w => `<circle cx="${px(w.date).toFixed(1)}" cy="${py(w.kg).toFixed(1)}" r="2.6"><title>${md(w.date)} ${w.kg}kg</title></circle>`).join('')}
+    </svg>`;
+  }
+
+  function renderMonthSummary() {
+    const s = MS;
+    const maxMin = Math.max(...s.sports.map(x => x.min), 1);
+    const sportRows = s.sports.map(x => `
+      <div class="sp-row s-${x.sport}${state.filter !== 'all' && state.filter !== x.sport ? ' is-dim' : ''}">
+        <span class="sp-name"><span class="sp-ic">${icon(x.sport)}</span>${SPORT_LABEL[x.sport]}</span>
+        <span class="sp-count num">${x.count}<span class="unit">회</span></span>
+        <span class="sp-bar" aria-hidden="true"><i style="--w:${(x.min / maxMin).toFixed(3)}"></i></span>
+        <span class="sp-time num">${dur(x.min)}</span>
+        <span class="sp-km num">${x.hasKm ? `${x.km}<span class="unit">km</span>` : '<span class="muted">–</span>'}</span>
+      </div>`).join('');
+
+    const ws = s.weights;
+    const delta = ws.length >= 2 ? round1(ws.at(-1).kg - ws[0].kg) : null;
+    const compRows = [['sleep', '수면'], ['meal', '식단'], ['weight', '체중'], ['workout', '운동 출석']].map(([k, label]) => {
+      const [g, e] = s.comp[k];
+      return `<div class="cp-row"><span>${label}</span><span class="cp-bar" aria-hidden="true"><i style="--w:${e ? (g / e).toFixed(3) : 0}"></i></span><span class="num">${g}/${e}</span></div>`;
+    }).join('');
+
+    $('#monthSummary').innerHTML = `
+      <article class="ms-card ms-sports">
+        <header class="ms-head"><h2>종목별 기록</h2><span class="ms-meta num">완료 ${s.done}/${s.planned}회 · ${s.rate == null ? '–' : Math.round(s.rate * 100) + '%'}</span></header>
+        <div class="sp-table">${sportRows}</div>
+        <p class="ms-foot">이동(전기자전거·자동차)은 운동 시간에서 뺐어요. 후보는 실제로 한 것만 계획 수에 넣었어요.</p>
+      </article>
+      <article class="ms-card ms-attend">
+        <header class="ms-head"><h2>출석률</h2></header>
+        ${attendHTML('수영 강습', '월·수·금 07:00', s.lesson, 'var(--swim)')}
+        ${attendHTML('지상훈련', '화·목 20:00', s.ground, 'var(--other)')}
+      </article>
+      <article class="ms-card ms-body">
+        <header class="ms-head"><h2>수면 · 체중</h2></header>
+        <div class="kv">
+          <span class="kv-ic s-sleep">${icon('sleep')}</span>
+          <div><span class="kv-label">평균 수면</span><b class="kv-val num">${s.sleepAvg == null ? '미확인' : dur(s.sleepAvg)}</b><span class="kv-sub num">기록 ${s.sleepDays}/${s.days}일</span></div>
+        </div>
+        <div class="kv">
+          <span class="kv-ic s-weight">${icon('weight')}</span>
+          <div><span class="kv-label">체중 변화</span>
+            <b class="kv-val num">${delta == null ? '–' : (delta > 0 ? '+' : delta < 0 ? '−' : '±') + Math.abs(delta).toFixed(1)}<span class="unit">kg</span></b>
+            <span class="kv-sub num">${ws.length ? `${ws[0].kg} → ${ws.at(-1).kg}kg · 측정 ${ws.length}/${s.weightExp}회` : '측정 없음'}</span></div>
+          ${weightSpark(ws)}
+        </div>
+      </article>
+      <article class="ms-card ms-complete">
+        <header class="ms-head"><h2>기록 완전성</h2></header>
+        <div class="cp-big"><b class="num">${s.compRate == null ? '–' : Math.round(s.compRate * 100)}</b><span class="unit">%</span><span class="kv-sub num">${s.compGot}/${s.compExp}칸</span></div>
+        <div class="cp-rows">${compRows}</div>
+        <p class="ms-foot">지금까지 기록돼 있어야 할 칸만 셌어요(계산값).</p>
+      </article>`;
+    $('#scopeLine').textContent = `11/30(월) – 1/3(일) · 5주 · 오늘(12/16 14:30)까지 ${s.days}일 기준`;
+  }
+
+  /* ── 종목 필터 칩 ─────────────────────────────────────────── */
+  function renderChips() {
+    const opts = [['all', '전체', MS.done]].concat(MS.sports.map(x => [x.sport, SPORT_LABEL[x.sport], x.count]));
+    $('#chips').innerHTML = opts.map(([key, label, n]) => `
+      <button type="button" class="chip${key === 'all' ? '' : ' s-' + key}" data-filter="${key}" aria-pressed="${state.filter === key}">
+        ${key === 'all' ? '' : `<span class="chip-dot" aria-hidden="true"></span>`}${label}<span class="chip-n num">${n}</span>
+      </button>`).join('');
+  }
+
+  // 표시 규칙(범례) — 점 모양은 달력과 같은 함수로 그린다
+  function renderLegend() {
+    const st = ['done', 'change', 'planned', 'candidate', 'skipped', 'missed', 'unknown', 'unlogged'];
+    const desc = {
+      done: '완료(후보 수행 포함)', change: '변경된 원래 계획', planned: '예정(점선)', candidate: '선택 후보',
+      skipped: '후보 선택 안 함(집계 제외)', missed: '미실행(불참)', unknown: '미확인(했다고 했지만 확인 전)', unlogged: '미기록(운동 행 없음)'
+    };
+    $('#legend').innerHTML = `<ul class="lg-list">${st.map(k => `<li>${dotSVG({ sport: k === 'missed' || k === 'unlogged' ? 'swim' : 'run', status: k })}<span>${desc[k]}</span></li>`).join('')}
+      <li><span class="sleepbar lg-sleep"><i style="--w:.75"></i></span><span>실제 수면(9시간 = 끝)</span></li>
+      <li><span class="weight-mark lg-mark">${icon('weight')}</span><span>체중 측정일</span></li>
+      <li><span class="rest-mark">${icon('sleep')}</span><span>쉬는 날(후보만 있던 날)</span></li>
+      <li><span class="lg-streak"></span><span>운동 연속 중인 날</span></li></ul>`;
+  }
+
   /* ── 시작 ─────────────────────────────────────────────────── */
   function renderAll() {
     renderCalendar();
+    renderMonthSummary();
+    renderChips();
   }
+
+  $('#chips').addEventListener('click', e => {
+    const b = e.target.closest('[data-filter]');
+    if (!b) return;
+    state.filter = b.dataset.filter;
+    renderAll();
+    $(`#chips [data-filter="${state.filter}"]`).focus();
+  });
+
+  renderStreaks();
+  renderLegend();
 
   injectPatterns();
   renderAll();
