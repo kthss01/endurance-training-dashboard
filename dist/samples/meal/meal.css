@@ -334,3 +334,24 @@ h3 { font-size: .92rem; letter-spacing: -.01em; margin-bottom: 10px; }
 @media (max-width: 480px) {
   .strip-labels, .strip-col { grid-template-rows: 96px repeat(5, 28px); }
 }
+
+/* ---------- 하루 끼니 타임라인 ---------- */
+.day-line { margin: -2px 0 14px; padding: 4px 4px 0; }
+.dl-axis { position: relative; }
+.dl-track { position: relative; height: 66px; margin: 0 10px; border-bottom: 2px solid var(--line); }
+.dl-band { position: absolute; bottom: 0; height: 12px; border-radius: 4px 4px 0 0; opacity: .85; outline-offset: 2px; }
+.dl-band--swim { background: var(--swim); }
+.dl-band--bike { background: var(--bike); }
+.dl-band--run { background: var(--run); }
+.dl-band--other { background: var(--other); }
+.dl-mark { position: absolute; bottom: 14px; transform: translateX(-50%); display: flex; flex-direction: column-reverse; align-items: center; gap: 2px; }
+.dl-mark.dl-lane1 { bottom: 14px; flex-direction: column-reverse; }
+.dl-mark.dl-lane1 .dl-text { visibility: hidden; }
+.dl-mark .dot { box-shadow: 0 0 0 2px var(--surface); }
+.dl-text { font-size: .62rem; line-height: 1.15; text-align: center; color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.dl-ticks { position: relative; height: 16px; margin: 3px 10px 0; font-size: .64rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.dl-tick { position: absolute; transform: translateX(-50%); }
+.dl-untimed { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin-top: 6px; font-size: .74rem; }
+.dl-untimed:empty { display: none; }
+.dl-un-label { font-weight: 700; color: var(--muted); font-style: italic; }
+.dl-legend { display: inline-flex; align-items: center; gap: 4px; color: var(--muted); margin-left: auto; }

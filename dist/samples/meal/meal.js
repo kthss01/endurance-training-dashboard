@@ -190,6 +190,7 @@
         })()}</p>
       </div>`;
 
+    renderDayLine(d, rows);
     $('slots').innerHTML = SLOTS.map((slot) => {
       const inSlot = rows.filter((r) => r.meal === slot).sort(sortByTime);
       return inSlot.length ? inSlot.map((r) => slotRow(slot, r, selected)).join('') : slotRow(slot, null, selected);
@@ -197,6 +198,40 @@
 
     document.querySelectorAll('.day-tab').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.date === selected)));
     document.querySelectorAll('.strip-col').forEach((c) => c.classList.toggle('is-selected', c.dataset.date === selected));
+  }
+
+  // 하루 끼니 타임라인: 05~25시 축 위에 끼니(평가 점)와 훈련 구간을 실제 시각 순으로 놓는다.
+  // 시각 없는 기록은 축에 올리지 않고 "시각 미확인" 칸에 따로 둔다(운영 기준 4항).
+  const LINE_START = 5 * 60, LINE_END = 25 * 60;
+  const linePct = (min) => ((Math.min(LINE_END, Math.max(LINE_START, min)) - LINE_START) / (LINE_END - LINE_START)) * 100;
+  function renderDayLine(d, rows) {
+    const timed = rows.filter((r) => r.time).sort(sortByTime);
+    const untimed = rows.filter((r) => !r.time);
+    const ws = workouts.filter((w) => w.date === d.date && w.start && w.end);
+    const bands = ws.map((w) => {
+      const s = toMin(U.hhmm(w.start)), e = toMin(U.hhmm(w.end));
+      const tip = `${w.name} ${U.hhmm(w.start)}–${U.hhmm(w.end)}`;
+      return `<span class="dl-band dl-band--${w.sport}" style="left:${linePct(s)}%;width:${Math.max(0.8, linePct(e) - linePct(s))}%" data-tip="${esc(tip)}" tabindex="0" aria-label="${esc(tip)}"></span>`;
+    }).join('');
+    // 가까운 시각끼리 겹치지 않게 라벨 높이를 번갈아 둔다
+    let lastPct = -99, lane = 0;
+    const marks = timed.map((r) => {
+      const p = linePct(toMin(r.time));
+      lane = p - lastPct < 7 ? (lane + 1) % 2 : 0;
+      lastPct = p;
+      const s = isRated(r) ? r.rating : 'none';
+      const tip = `${r.time} ${r.meal} · ${r.food}${r.with ? ` · ${r.with}` : ''} · ${ratingText(r)}`;
+      return `<span class="dl-mark dl-lane${lane}" style="left:${p}%"><span class="dot dot--${s}" tabindex="0" data-tip="${esc(tip)}" aria-label="${esc(tip)}">${GLYPH[s]}</span><span class="dl-text">${r.meal}<br>${r.time}</span></span>`;
+    }).join('');
+    const ticks = [6, 9, 12, 15, 18, 21, 24].map((h) => `<span class="dl-tick" style="left:${linePct(h * 60)}%">${String(h % 24).padStart(2, '0')}</span>`).join('');
+    $('dayLine').innerHTML = `
+      <div class="dl-axis" role="group" aria-label="${dayLabel(d)} 끼니와 훈련 시각">
+        <div class="dl-track">${bands}${marks}</div>
+        <div class="dl-ticks" aria-hidden="true">${ticks}</div>
+      </div>
+      <div class="dl-untimed">${untimed.length
+        ? `<span class="dl-un-label">시각 미확인</span>${untimed.map((r) => `${chip(isRated(r) ? r.rating : 'none', `${r.meal} · ${r.food}`)}`).join('')}`
+        : ''}${ws.length ? `<span class="dl-legend">${[...new Set(ws.map((w) => w.sport))].map(sportChip).join('')} 훈련 구간</span>` : ''}</div>`;
   }
 
   function selectDay(date, scroll) {
