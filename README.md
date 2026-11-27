@@ -10,7 +10,7 @@
 
 > GitHub 저장소의 Settings → Pages에서 Source를 **GitHub Actions**로 선택하면 위 주소에 배포됩니다.
 
-현재 버전은 개인 기록을 포함하지 않는 합성 데이터 기반의 정적 프로토타입입니다. 월요일부터 일요일까지를 한 주로 보고 모든 날짜와 시간은 한국시간(KST)을 기준으로 표시합니다.
+현재 버전은 개인 기록을 포함하지 않는 합성 데이터 기반의 정적 프로토타입입니다. 월요일부터 일요일까지를 한 주로 보고 기본 시간대는 `Asia/Seoul`입니다. 실제 기록 연결 전까지 화면의 수치와 저장 버튼은 예시이며 외부 문서에 기록하지 않습니다.
 
 ## 실행
 
@@ -32,4 +32,11 @@ npx serve dist
 - 주말 리뷰와 다음 주 조정안
 - 2027년 목표 대회 일정
 
-자세한 데이터 원칙과 주간 점검 흐름은 [docs/WORKFLOW.md](docs/WORKFLOW.md)를 참고하세요.
+앞으로의 기록 저장 위치, 고정 스키마, 자연어 입력·정정 및 주말 점검 방식은 [docs/OPERATIONS.md](docs/OPERATIONS.md)를 기준으로 관리합니다. 대시보드 관점의 간단한 흐름은 [docs/WORKFLOW.md](docs/WORKFLOW.md)를 참고하세요.
+
+## 문서
+
+- [docs/OPERATIONS.md](docs/OPERATIONS.md) — 기록 저장 위치, 고정 스키마, 정정 및 주말 점검의 기준
+- [docs/WORKFLOW.md](docs/WORKFLOW.md) — 기록 원칙과 주말 리뷰 절차
+- [docs/DESIGN.md](docs/DESIGN.md) — 민트 테마, 기록 시각화, 종목별 애니메이션, 식단 캐릭터 디자인 방향(초안)
+- [docs/WEEKLY_REVIEW.md](docs/WEEKLY_REVIEW.md) — 주간 분석 화면 기획(초안, 구현 예정)
