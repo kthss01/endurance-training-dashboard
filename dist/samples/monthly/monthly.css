@@ -1,0 +1,138 @@
+/* 12월 월간 캘린더 샘플 — 데스크톱은 달력 + 오른쪽 상세, 모바일(≤600px)은 점만 남긴 압축 달력 + 아래 시트 */
+
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0;
+  color: var(--ink);
+  font-family: var(--font);
+  font-size: 15px;
+  line-height: 1.45;
+  /* 상단에만 옅은 물결 장식 (DESIGN 3.1) */
+  background:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='40' viewBox='0 0 160 40'%3E%3Cpath d='M0 20c20 0 20-10 40-10s20 10 40 10 20-10 40-10 20 10 40 10' fill='none' stroke='%23ffffff' stroke-opacity='.55' stroke-width='2'/%3E%3C/svg%3E") repeat-x 0 0 / 160px 40px,
+    linear-gradient(var(--bg-deep), var(--bg) 260px) no-repeat,
+    var(--bg);
+}
+button { font: inherit; color: inherit; }
+a { color: inherit; }
+h1, h2, h3, p { margin: 0; }
+.ic {
+  width: 20px; height: 20px; flex: none;
+  fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round;
+}
+.num { font-variant-numeric: tabular-nums; }
+.unit { font-size: .72em; font-weight: 500; color: var(--muted); margin-left: 1px; }
+.muted { color: var(--muted); }
+:focus-visible { outline: 3px solid var(--mint-strong); outline-offset: 2px; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* 종목 색 변수 묶음 */
+.s-swim  { --c: var(--swim);  --cs: var(--swim-soft); }
+.s-bike  { --c: var(--bike);  --cs: var(--bike-soft); }
+.s-run   { --c: var(--run);   --cs: var(--run-soft); }
+.s-other { --c: var(--other); --cs: var(--other-soft); }
+
+.page { max-width: 1440px; margin: 0 auto; padding: 18px 24px 48px; }
+
+/* ── 상단 ─────────────────────────────────────────────── */
+.top-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; min-height: 36px; }
+.crumb { display: inline-flex; align-items: center; min-height: 44px; font-size: .85rem; font-weight: 500; color: var(--mint-strong); text-decoration: none; }
+.tag-sample { font-size: .72rem; font-weight: 700; color: var(--mint-strong); background: rgba(255, 255, 255, .7); border: 1px dashed var(--mint); padding: 3px 10px; border-radius: 999px; }
+.title-row { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; flex-wrap: wrap; margin: 6px 0 16px; }
+h1 { font-size: 1.7rem; line-height: 1.2; letter-spacing: -.01em; }
+.title-month { color: var(--mint-strong); }
+.sub { color: var(--muted); font-size: .9rem; margin-top: 4px; }
+
+/* ── 달력 ─────────────────────────────────────────────── */
+.layout { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 20px; align-items: start; }
+.cal { background: var(--surface); border-radius: var(--radius); box-shadow: var(--shadow); padding: 14px 14px 12px; min-width: 0; }
+.cal-head, .week { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)) 132px; gap: 6px; }
+.cal-head { padding: 0 0 8px; font-size: .78rem; font-weight: 700; color: var(--muted); text-align: center; }
+.cal-head .sat, .cal-head .sun { color: var(--mint-strong); }
+.cal-head .wk-head { text-align: left; padding-left: 8px; }
+.cal-body { display: grid; gap: 6px; }
+.week { border-radius: 14px; }
+.week.is-this-week { background: linear-gradient(90deg, rgba(47, 191, 151, .10), rgba(47, 191, 151, .04)); box-shadow: inset 0 0 0 1px rgba(47, 191, 151, .25); }
+.cal-note { margin-top: 10px; font-size: .76rem; color: var(--muted); }
+
+.day {
+  position: relative;
+  display: flex; flex-direction: column; align-items: stretch; gap: 4px;
+  min-height: 112px; padding: 7px 7px 6px;
+  border: 1px solid var(--line); border-radius: 12px;
+  background: var(--surface); text-align: left; cursor: pointer;
+  transition: border-color .2s, box-shadow .2s, transform .2s;
+}
+.day:hover { border-color: var(--mint); box-shadow: 0 4px 14px rgba(15, 61, 51, .08); }
+.day.is-selected { border-color: var(--mint-strong); box-shadow: 0 0 0 2px var(--mint-strong); }
+.day.is-out { background: #FAFDFC; }
+.day.is-out .day-num { color: var(--muted); }
+/* 미래: 계획만 → 점선 테두리 */
+.day.is-future { border-style: dashed; border-color: #B9D8CD; background: rgba(255, 255, 255, .55); }
+.day.is-today { border: 2px solid var(--mint); background: #F4FCF9; padding: 6px 6px 5px; }
+
+.day-head { display: flex; align-items: center; gap: 4px; min-height: 22px; }
+.day-num { font-weight: 700; font-size: .9rem; min-width: 22px; height: 22px; line-height: 22px; text-align: center; border-radius: 999px; }
+.is-today .day-num { background: var(--mint-strong); color: #fff; padding: 0 6px; }
+.is-holiday .day-num { color: var(--warn); }
+.today-tag { font-size: .66rem; font-weight: 700; color: var(--mint-strong); }
+.holiday-tag { font-size: .64rem; font-weight: 700; color: var(--warn); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.weight-mark { margin-left: auto; color: var(--weight); display: inline-flex; }
+.weight-mark .ic { width: 15px; height: 15px; }
+
+.slots { display: flex; flex-direction: column; gap: 3px; flex: 1; }
+.slot { display: flex; flex-wrap: wrap; gap: 3px; min-height: 20px; align-items: center; }
+.slot-pm { border-top: 1px dotted var(--line); padding-top: 3px; }
+.rest-mark { display: inline-flex; color: var(--rest); }
+.rest-mark .ic { width: 16px; height: 16px; }
+
+/* 세션 점 */
+.dot { width: 20px; height: 20px; flex: none; overflow: visible; }
+.dot .d-bg { fill: var(--c); stroke: var(--c); stroke-width: 1.5; }
+.dot .d-ic { fill: none; stroke: #fff; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.dot.st-planned .d-bg { fill: #fff; stroke-dasharray: 3 2.2; stroke-width: 1.6; }
+.dot.st-planned .d-ic { stroke: var(--c); }
+.dot.st-candidate .d-bg { fill: var(--cs); stroke-dasharray: 1.2 2.2; stroke-width: 1.4; }
+.dot.st-candidate .d-ic { stroke: var(--c); opacity: .7; }
+.dot.st-candidate { opacity: .8; }
+.dot.st-skipped .d-bg { fill: var(--cs); stroke: none; }
+.dot.st-skipped .d-ic { stroke: var(--c); opacity: .55; }
+.dot.st-skipped { opacity: .45; }
+.dot.st-change .d-bg { stroke-width: 1.6; }
+.dot.st-change .d-ic { stroke: var(--c); }
+.dot.st-missed .d-bg { fill: #AFBDB8; stroke: #AFBDB8; }
+.dot .d-x { stroke: #fff; stroke-width: 2.6; stroke-linecap: round; }
+.dot.st-unknown .d-bg { fill: #fff; stroke-dasharray: 2.6 2; stroke-width: 1.8; }
+.dot.st-unknown .d-q { fill: var(--c); }
+.dot.st-unlogged .d-bg { fill: #fff; stroke: var(--unknown); stroke-dasharray: 2.6 2; stroke-width: 1.8; }
+.dot.st-unlogged .d-q { fill: var(--muted); }
+.dot .d-q { font: 700 14px var(--font); }
+
+/* 칸 아래: 수면 막대 + 식단 얼굴 */
+.day-foot { display: flex; align-items: center; gap: 4px; min-height: 24px; }
+.ic-sleep { width: 13px; height: 13px; color: var(--sleep); }
+.sleepbar { position: relative; flex: 1; height: 6px; border-radius: 4px; background: var(--sleep-soft); overflow: hidden; min-width: 14px; }
+.sleepbar i { position: absolute; inset: 0 auto 0 0; width: calc(var(--w) * 100%); background: var(--sleep); border-radius: 4px; }
+.sleepbar.is-missing { background: none; border: 1.5px dashed var(--unknown); height: 7px; }
+.sleep-num { font-size: .68rem; font-weight: 700; color: var(--sleep); min-width: 22px; }
+.sleep-num.is-missing { color: var(--muted); }
+.face { width: 24px; height: 24px; flex: none; display: inline-flex; }
+.face-svg { width: 100%; height: 100%; display: block; overflow: visible; }
+
+/* 주간 요약 열 */
+.wk-sum { display: flex; align-items: center; gap: 8px; padding: 8px; border-radius: 12px; background: var(--bg); }
+.wk-sum.is-current { background: #fff; box-shadow: inset 0 0 0 1.5px var(--mint); }
+.wk-sum.is-future { background: transparent; border: 1px dashed #B9D8CD; }
+.wk-ring { position: relative; width: 44px; height: 44px; flex: none; }
+.wk-pct { position: absolute; inset: 0; display: grid; place-items: center; font-size: .7rem; font-weight: 700; }
+.wk-text { display: flex; flex-direction: column; line-height: 1.25; min-width: 0; white-space: nowrap; }
+.wk-time { font-weight: 700; font-size: .95rem; }
+.wk-count { font-size: .72rem; color: var(--muted); }
+.wk-rate { font-size: .72rem; color: var(--muted); }
+.ring { display: block; flex: none; }
+.ring-track { fill: none; stroke: var(--bg-deep); }
+.ring-val { fill: none; stroke-linecap: round; transition: stroke-dasharray .6s ease-out; }
+.ring.is-dashed .ring-track { stroke: #B9D8CD; stroke-dasharray: 3 3; }
+
+.foot { margin-top: 28px; font-size: .78rem; color: var(--muted); display: grid; gap: 4px; }
