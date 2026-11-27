@@ -116,7 +116,7 @@
             : x.workout.deviceMin != null ? ' ' + U.dur(x.workout.deviceMin) : ''}`).join(' · ');
       items.push({ key: 'workout', label: '운동', icon: sport, target: 'sec-workout', wide: true,
         state: !rec.length ? 'unknown' : unrec.length ? 'partial' : 'done',
-        note: [note, unrec.length ? unrec.map(x => x.plan.title).join('·') + ' 미기록' : ''].filter(Boolean).join(' / ') || '미확인',
+        note: [note, unrec.map(x => /확인 전/.test(x.plan.title) ? x.plan.title : x.plan.title + ' 미기록').join('·')].filter(Boolean).join(' / ') || '미확인',
         missing: unrec.length ? unrec.map(x => x.plan.title).join(', ') : null });
     }
 
@@ -215,6 +215,20 @@
   }
   const ratingText = r => (r ? U.ratingLabel[r] : '미평가');
 
+  // ── 알릴 문구: 빠진 항목만 빈칸으로 채운 메시지 틀 ─────────
+  // 값을 미리 채우지 않는다(추정 금지). 복사만 할 뿐 어디에도 보내거나 저장하지 않는다.
+  function askTemplate(items) {
+    const day = days.find(x => x.date === current);
+    const lines = items.filter(i => i.missing).map(i => {
+      if (i.key === 'sleep') return i.state === 'partial' ? '- 취침 시각: ' : '- 취침 시각 / 기상 시각: ';
+      if (i.key === 'weight') return '- 체중(kg) / 측정 시각: ';
+      if (i.key.startsWith('meal-')) return `- ${i.label} 시각 / 음식: `;
+      if (i.key === 'workout') return `- ${i.missing}: 했는지 / 시작~종료: `;
+      return `- ${i.missing}: `;
+    });
+    return `${Number(current.slice(5, 7))}/${day.dayNum}(${day.day}) 기록\n${lines.join('\n')}`;
+  }
+
   // ── 섹션 렌더링 ──────────────────────────────────────
   function renderChecklist(items) {
     const c = completeness(items);
@@ -230,7 +244,9 @@
 
     const missing = items.filter(i => i.missing).map(i => i.missing);
     const todo = missing.length
-      ? `<p class="todo">아직 알리지 않은 항목: <b>${missing.map(esc).join(', ')}</b><br><span style="color:var(--muted)">알려 주면 이 날짜 행에만 기록돼요. 그 전까지는 미확인으로 둡니다.</span></p>`
+      ? `<div class="todo"><p>아직 알리지 않은 항목: <b>${missing.map(esc).join(', ')}</b><br><span style="color:var(--muted)">알려 주면 이 날짜 행에만 기록돼요. 그 전까지는 미확인으로 둡니다.</span></p>
+          <button type="button" class="copy-btn" data-copy>${icon('link')}알릴 문구 복사</button>
+          <textarea class="copy-text" readonly hidden aria-label="알릴 문구">${esc(askTemplate(items))}</textarea></div>`
       : `<p class="todo ok">이 날 알려야 할 항목이 모두 기록됐어요.</p>`;
 
     return `
@@ -646,11 +662,23 @@
 
   // 체크리스트 칩 → 해당 섹션, 보급 ↔ 운동 카드 연결
   $('#content').addEventListener('click', e => {
+    const copy = e.target.closest('[data-copy]');
+    if (copy) { copyAsk(copy); return; }
     const chip = e.target.closest('.chip');
     if (chip && !chip.classList.contains('na')) { scrollToId(chip.dataset.target); return; }
     const link = e.target.closest('[data-scroll]');
     if (link) { e.preventDefault(); scrollToId(link.dataset.scroll); }
   });
+
+  // 클립보드에 복사, 안 되면 문구를 펼쳐 직접 복사할 수 있게
+  function copyAsk(btn) {
+    const ta = btn.parentElement.querySelector('.copy-text');
+    const done = msg => { btn.lastChild.textContent = msg; setTimeout(() => { btn.lastChild.textContent = '알릴 문구 복사'; }, 1800); };
+    const reveal = () => { ta.hidden = false; ta.focus(); ta.select(); done('아래 문구를 길게 눌러 복사'); };
+    if (navigator.clipboard && window.isSecureContext) {
+      navigator.clipboard.writeText(ta.value).then(() => done('복사했어요'), reveal);
+    } else reveal();
+  }
 
   // 좌우 스와이프로 날짜 전환 (세로 스크롤과 구분)
   let sx = null, sy = null;
