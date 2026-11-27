@@ -27,6 +27,8 @@
   const esc = v => String(v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const icon = (id, cls = '') => `<svg class="ic ${cls}" aria-hidden="true"><use href="#i-${id}"/></svg>`;
   const hhmm = v => (v ? U.hhmm(v) : null);
+  // 문장 속 시간은 '50분'처럼 한글 단위로('50m'가 거리로 읽히지 않게)
+  const durKo = min => (min >= 60 ? `${Math.floor(min / 60)}시간${min % 60 ? ' ' + (min % 60) + '분' : ''}` : `${min}분`);
   const unknown = (label = '미확인') => `<span class="unknown-text">${label}</span>`;
   const dayOf = date => (days.find(x => x.date === date) || {}).day;
   const isWeighDay = date => ['월', '수', '금'].includes(dayOf(date));
@@ -113,7 +115,7 @@
       const note = rec.map(x => x.workout.attendance === '불참'
         ? `${U.sportLabel[x.workout.sport]} 불참`
         : `${x.workout.subType || U.sportLabel[x.workout.sport]}${x.workout.distanceKm != null ? ' ' + x.workout.distanceKm + 'km'
-            : x.workout.deviceMin != null ? ' ' + U.dur(x.workout.deviceMin) : ''}`).join(' · ');
+            : x.workout.deviceMin != null ? ' ' + durKo(x.workout.deviceMin) : ''}`).join(' · ');
       items.push({ key: 'workout', label: '운동', icon: sport, target: 'sec-workout', wide: true,
         state: !rec.length ? 'unknown' : unrec.length ? 'partial' : 'done',
         note: [note, unrec.map(x => /확인 전/.test(x.plan.title) ? x.plan.title : x.plan.title + ' 미기록').join('·')].filter(Boolean).join(' / ') || '미확인',
@@ -558,7 +560,7 @@
     if (done.length) {
       parts.push(done.map(x => {
         const w = x.workout;
-        return `<strong>${esc(w.name)}</strong>${w.distanceKm != null ? ` ${w.distanceKm}km` : w.deviceMin != null ? ` ${U.dur(w.deviceMin)}` : ''}`;
+        return `<strong>${esc(w.name)}</strong>${w.distanceKm != null ? ` ${w.distanceKm}km` : w.deviceMin != null ? ` ${durKo(w.deviceMin)}` : ''}`;
       }).join(', ') + ' 완료');
     } else if (d.sessions.some(x => x.workout && x.workout.attendance === '불참')) {
       parts.push('계획한 운동은 불참으로 기록됨');
@@ -601,6 +603,8 @@
     $('#prevDay').disabled = current === dateList[0];
     $('#nextDay').disabled = current === dateList[dateList.length - 1];
     renderStrip(current);
+    // 일간 타임라인으로 같은 날짜를 넘긴다(받는 쪽이 해시를 읽지 않아도 무해)
+    $('#dailyLink').href = `../daily/#${current}`;
 
     const content = $('#content');
     content.innerHTML =

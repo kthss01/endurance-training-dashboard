@@ -101,6 +101,13 @@ a { color: inherit; }
   font-size: .9rem; line-height: 1.5;
 }
 .summary strong { color: var(--mint-strong); }
+.day-link {
+  display: flex; align-items: center; gap: 8px; min-height: 44px; margin-top: 6px; padding: 0 12px;
+  border-radius: 12px; text-decoration: none; font-size: .82rem; font-weight: 700; color: var(--sleep);
+  background: rgba(255,255,255,.55);
+}
+.day-link span { flex: 1; }
+.day-link .ic { width: 18px; height: 18px; }
 .summary .miss { color: #B4541F; font-weight: 700; }
 
 /* ── 본문 ──────────────────────────────────────────────── */
