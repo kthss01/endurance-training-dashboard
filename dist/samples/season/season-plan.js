@@ -14,18 +14,19 @@ window.SEASON_PLAN = {
   // 기간 구분 표시 정보와 예시 종목 비율(합 1)
   phaseMeta: {
     pre:     { label: '준비기', color: '#E3EEEA', ink: '#5F7A72', mix: { swim: .26, bike: .42, run: .26, other: .06 } },
-    base:    { label: '기초',   color: '#BFE9D9', ink: '#12302A', mix: { swim: .24, bike: .44, run: .26, other: .06 } },
-    build:   { label: '강화',   color: '#7FD6B9', ink: '#12302A', mix: { swim: .20, bike: .48, run: .27, other: .05 } },
-    peak:    { label: '특화',   color: '#2FBF97', ink: '#0B2A22', mix: { swim: .18, bike: .50, run: .28, other: .04 } },
+    // base 비율은 season.js에서 SAMPLE.plan 기본 일정(후보 제외)으로 다시 계산한다
+    base:    { label: '기초',   color: '#BFE9D9', ink: '#12302A', mix: { swim: .28, bike: .19, run: .22, other: .31 } },
+    build:   { label: '강화',   color: '#7FD6B9', ink: '#12302A', mix: { swim: .24, bike: .34, run: .26, other: .16 } },
+    peak:    { label: '특화',   color: '#2FBF97', ink: '#0B2A22', mix: { swim: .22, bike: .42, run: .27, other: .09 } },
     taper:   { label: '테이퍼', color: '#178066', ink: '#FFFFFF', mix: { swim: .20, bike: .45, run: .30, other: .05 } },
     race:    { label: '대회',   color: '#0F3D33', ink: '#FFFFFF', mix: { swim: .20, bike: .45, run: .30, other: .05 } },
     recover: { label: '회복',   color: '#D7E2DE', ink: '#12302A', mix: { swim: .30, bike: .35, run: .20, other: .15 } }
   },
 
-  // 예시 계획 블록: hours = 주별 계획 시간(h). 11-30 주 9.25h는 SAMPLE.plan 합계(555분)와 맞춤
+  // 예시 계획 블록: hours = 주별 계획 시간(h). 11-30 주 9h는 SAMPLE.plan 기본 일정 합계(540분, 후보 제외)와 맞춤
   blocks: [
     { phase: 'pre',     hours: [7, 7.5, 8, 6.5, 8.5, 9, 9.5] },          // 10-12 ~ 11-29 (지난 7주)
-    { phase: 'base',    hours: [9.25, 10, 10.5, 7.5, 10.5, 11, 11.5, 8] }, // 11-30 ~ 01-24
+    { phase: 'base',    hours: [9, 10, 10.5, 7.5, 10.5, 11, 11.5, 8] }, // 11-30 ~ 01-24
     { phase: 'build',   hours: [11.5, 12, 12.5, 9, 13] },                 // 01-25 ~ 02-28
     { phase: 'peak',    hours: [13.5, 12.5] },                             // 03-01 ~ 03-14
     { phase: 'taper',   hours: [9] },                                      // 03-15 ~ 03-21

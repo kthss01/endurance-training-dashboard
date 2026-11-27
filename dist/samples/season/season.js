@@ -186,12 +186,166 @@
   document.getElementById('tlSummary').innerHTML =
     `첫 대회 <b>${firstRace.short}</b>까지 <b>${dayNum(firstRace.start) - BASE}일</b>. 예시 계획상 기초기 8주 뒤 강화·특화를 거쳐 3월 말부터 4주 간격으로 대회가 이어집니다.`;
 
-  drawTimeline();
+  // ===== 주간 볼륨: 예시 계획 누적 영역 + 실제 막대 =====
+  const SPORTS = ['swim', 'bike', 'run', 'other'];
+  const COLORS = { swim: '#2D8FD5', bike: '#F2A93B', run: '#EE6C4D', other: '#8C79E0' };
+  const fmtH = h => U.dur(Math.round(h * 60));
+
+  // 기초기 비율은 12월 기본 일정(후보 제외)에서 계산
+  const basePlan = S.plan.filter(p => p.kind !== 'candidate');
+  const baseMin = basePlan.reduce((a, p) => a + p.plannedMin, 0);
+  P.phaseMeta.base.mix = Object.fromEntries(SPORTS.map(s =>
+    [s, basePlan.filter(p => p.sport === s).reduce((a, p) => a + p.plannedMin, 0) / baseMin]));
+
+  const histMap = new Map(S.history.map(h => [h.weekStart, h]));
+  const weeks = [];
+  P.blocks.forEach(b => b.hours.forEach((h, k) => {
+    const start = b.startN + k * 7, key = iso(start), act = histMap.get(key);
+    const mix = P.phaseMeta[b.phase].mix;
+    const w = { start, key, phase: b.phase, alt: !!b.alt, plan: h,
+      planBy: Object.fromEntries(SPORTS.map(s => [s, h * mix[s]])),
+      actual: act ? Object.fromEntries(SPORTS.map(s => [s, (act[s + 'Min'] || 0) / 60])) : null };
+    if (w.actual) w.actualTotal = SPORTS.reduce((a, s) => a + w.actual[s], 0);
+    weeks.push(w);
+  }));
+  const tip = document.getElementById('tip');
+
+  function chartFrame(host, H) {
+    const W = host.clientWidth, m = { l: 34, r: 8 };
+    const band = (W - m.l - m.r) / weeks.length;
+    host.innerHTML = '';
+    const svg = el('svg', { width: W, height: H, viewBox: `0 0 ${W} ${H}` }, host);
+    return { W, m, band, svg };
+  }
+
+  function drawVolume() {
+    const host = document.getElementById('volume');
+    const H = host.clientWidth < 600 ? 220 : 280;
+    const { W, m, band, svg } = chartFrame(host, H);
+    const top = 24, bottom = H - 24, ih = bottom - top, maxH = 14;
+    const X = i => m.l + band * (i + 0.5);
+    const Y = h => bottom - h / maxH * ih;
+
+    // 대회 주 배경
+    weeks.forEach((w, i) => {
+      if (w.phase === 'race') el('rect', { x: m.l + band * i, y: top, width: band, height: ih, fill: w.alt ? '#F1F5F3' : '#E4F6EF' }, svg);
+    });
+    // 격자
+    [0, 4, 8, 12].forEach(h => {
+      el('line', { x1: m.l, x2: W - m.r, y1: Y(h), y2: Y(h), stroke: '#D3E8E0' }, svg);
+      text(svg, m.l - 6, Y(h) + 4, h ? `${h}h` : '0', { 'font-size': 10, fill: '#5F7A72', 'text-anchor': 'end' });
+    });
+    // 월 라벨
+    weeks.forEach((w, i) => {
+      const mo = w.key.slice(5, 7);
+      if (i === 0 || weeks[i - 1].key.slice(5, 7) !== mo) {
+        text(svg, m.l + band * i + 2, H - 6, mo === '01' ? `${w.key.slice(0, 4)}.1` : `${+mo}월`, { 'font-size': 10, fill: '#5F7A72' });
+      }
+    });
+    // 계획 누적 영역(예시)
+    const areaG = el('g', { class: 'anim-fade' }, svg);
+    let lower = weeks.map(() => 0);
+    SPORTS.forEach(s => {
+      const upper = weeks.map((w, i) => lower[i] + w.planBy[s]);
+      const up = upper.map((v, i) => `${X(i)},${Y(v)}`);
+      const down = lower.map((v, i) => `${X(i)},${Y(v)}`).reverse();
+      el('path', { d: `M${up.join('L')}L${down.join('L')}Z`, fill: COLORS[s], 'fill-opacity': 0.22 }, areaG);
+      lower = upper;
+    });
+    el('path', { d: 'M' + weeks.map((w, i) => `${X(i)},${Y(w.plan)}`).join('L'), fill: 'none', stroke: '#12302A',
+      'stroke-width': 1.5, 'stroke-dasharray': '5 4', class: 'anim-fade' }, svg);
+    // 실제 막대
+    const bw = Math.max(3, band * 0.6);
+    weeks.forEach((w, i) => {
+      if (!w.actual) return;
+      const g = el('g', { class: 'anim-up' }, svg);
+      g.style.setProperty('--d', `${i * 0.04}s`);
+      let acc = 0;
+      SPORTS.forEach(s => {
+        const v = w.actual[s];
+        if (!v) return;
+        el('rect', { x: X(i) - bw / 2, y: Y(acc + v), width: bw, height: Y(acc) - Y(acc + v), fill: COLORS[s] }, g);
+        acc += v;
+      });
+    });
+    // 대회 깃발(대회 주 끝 = 일요일)
+    weeks.forEach((w, i) => {
+      if (w.phase !== 'race') return;
+      const x = m.l + band * (i + 1) - 2;
+      el('path', { d: `M${x},${top + 6} V${top - 10} l-8,3.5 l8,3.5`, fill: w.alt ? '#fff' : '#0F3D33', stroke: '#0F3D33', 'stroke-width': 1.2 }, svg);
+    });
+    // 이번 주
+    const ci = weeks.findIndex(w => w.start === BASE);
+    el('line', { x1: X(ci), x2: X(ci), y1: top - 12, y2: bottom, stroke: '#E5484D', 'stroke-width': 1.2, 'stroke-dasharray': '3 3' }, svg);
+    text(svg, X(ci) + 4, top - 4, '이번 주', { 'font-size': 10, 'font-weight': 700, fill: '#B4282D' });
+
+    // 툴팁 영역
+    weeks.forEach((w, i) => {
+      const r = el('rect', { class: 'hit', x: m.l + band * i, y: top, width: band, height: ih }, svg);
+      r.addEventListener('pointerenter', () => showTip(w, X(i), W, r));
+      r.addEventListener('pointerleave', e => { if (e.pointerType === 'mouse') hideTip(); });
+    });
+  }
+
+  let tipRect = null;
+  function showTip(w, x, W, rect) {
+    if (tipRect) tipRect.classList.remove('on');
+    tipRect = rect; rect.classList.add('on');
+    const ph = P.phaseMeta[w.phase].label + (w.alt ? '(대체)' : '');
+    const rows = w.actual
+      ? SPORTS.filter(s => w.actual[s]).map(s => `<div class="row"><span><i class="dot ${s}"></i> ${U.sportLabel[s]}</span><span>${fmtH(w.actual[s])}</span></div>`).join('')
+      : '';
+    tip.innerHTML = `<b>${md(w.key)} – ${md(iso(w.start + 6))}</b> <span class="dim">${ph}</span>
+      <div class="row"><span class="dim">계획(예시)</span><span>${fmtH(w.plan)}</span></div>
+      <div class="row"><span class="dim">실제</span><span>${w.actual ? fmtH(w.actualTotal) : '–'}</span></div>${rows}`;
+    tip.hidden = false;
+    const tw = tip.offsetWidth;
+    tip.style.left = `${Math.min(Math.max(x + 12, 0), W - tw)}px`;
+    tip.style.top = '8px';
+  }
+  function hideTip() { tip.hidden = true; if (tipRect) tipRect.classList.remove('on'); tipRect = null; }
+
+  function drawRatio() {
+    const host = document.getElementById('ratio');
+    const H = 46;
+    const { m, band, svg } = chartFrame(host, H);
+    const g = el('g', { class: 'anim-x' }, svg);
+    weeks.forEach((w, i) => {
+      const src = w.actual || w.planBy;
+      const tot = SPORTS.reduce((a, s) => a + src[s], 0) || 1;
+      let acc = 0;
+      SPORTS.forEach(s => {
+        const f = src[s] / tot;
+        el('rect', { x: m.l + band * i, y: acc * H, width: band + 0.6, height: f * H, fill: COLORS[s] }, g);
+        acc += f;
+      });
+    });
+    // 예시 계획 구간은 흰 막을 덮어 옅게(겹침 줄무늬 방지)
+    const last = weeks.findIndex(w => !w.actual);
+    el('rect', { x: m.l + band * last, y: 0, width: band * (weeks.length - last) + 1, height: H, fill: '#fff', 'fill-opacity': 0.6 }, g);
+    el('line', { x1: m.l + band * last, x2: m.l + band * last, y1: -4, y2: H + 4, stroke: '#12302A', 'stroke-width': 1.5 }, svg);
+    text(svg, m.l - 6, H / 2 + 4, '비율', { 'font-size': 10, fill: '#5F7A72', 'text-anchor': 'end' });
+  }
+
+  // 볼륨 요약 문장
+  {
+    const past = weeks.filter(w => w.actual);
+    const a = past.reduce((s, w) => s + w.actualTotal, 0), p = past.reduce((s, w) => s + w.plan, 0);
+    const baseWeeks = weeks.filter(w => w.phase === 'base');
+    const bikeFuture = weeks.filter(w => w.phase === 'peak').map(w => w.planBy.bike / w.plan);
+    document.getElementById('volSummary').innerHTML =
+      `지난 8주 실제 <b>${fmtH(a)}</b>로 계획(예시) 대비 <b>${Math.round(a / p * 100)}%</b>. ` +
+      `기초기 계획은 주 ${baseWeeks[0].plan}h에서 ${Math.max(...baseWeeks.map(w => w.plan))}h까지 올리고, 특화기에는 라이딩 비중을 약 ${Math.round(Math.max(...bikeFuture) * 100)}%로 늘립니다.`;
+  }
+
+  function drawAll() { drawTimeline(); drawVolume(); drawRatio(); hideTip(); }
+  drawAll();
   let lastW = document.getElementById('timeline').clientWidth;
   window.addEventListener('resize', () => {
     const w = document.getElementById('timeline').clientWidth;
-    if (w !== lastW) { lastW = w; drawTimeline(); }
+    if (w !== lastW) { lastW = w; drawAll(); }
   });
+  document.addEventListener('pointerdown', e => { if (!e.target.classList || !e.target.classList.contains('hit')) hideTip(); });
 
   // 진입 애니메이션: 화면에 들어올 때 한 번
   const items = document.querySelectorAll('.reveal');

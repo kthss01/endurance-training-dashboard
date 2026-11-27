@@ -39,6 +39,28 @@
     </section>
 
 
+    <section class="card reveal" id="volumeCard" aria-labelledby="volTitle">
+      <div class="card-head">
+        <div>
+          <p class="eyebrow">WEEKLY VOLUME</p>
+          <h2 id="volTitle">주간 볼륨: 계획과 실제</h2>
+        </div>
+        <ul class="legend" aria-label="볼륨 그래프 범례">
+          <li><i class="sw area"></i>계획 영역 <span class="badge example sm">예시</span></li>
+          <li><i class="sw bar"></i>실제(지난 8주)</li>
+          <li><i class="sw line"></i>계획 총량</li>
+          <li><i class="dot swim"></i>수영</li><li><i class="dot bike"></i>라이딩</li><li><i class="dot run"></i>러닝</li><li><i class="dot other"></i>기타</li>
+        </ul>
+      </div>
+      <div class="chart-wrap" id="volumeWrap">
+        <div id="volume" class="chart" role="img" aria-label="주간 계획 볼륨(예시)과 지난 8주 실제 볼륨 그래프"></div>
+        <div class="tip" id="tip" role="status" hidden></div>
+      </div>
+      <p class="sub-label">종목 비율 — 지난 8주는 실제(진하게), 이후는 예시 계획(옅게)</p>
+      <div id="ratio" class="chart" role="img" aria-label="주별 종목 비율 누적 영역"></div>
+      <p class="summary" id="volSummary"></p>
+    </section>
+
     <section class="reveal" aria-labelledby="raceTitle">
       <div class="section-head">
         <p class="eyebrow">RACES</p>
