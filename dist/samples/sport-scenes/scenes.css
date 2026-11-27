@@ -145,6 +145,21 @@ h1 { margin: 0 0 6px; font-size: 1.7rem; letter-spacing: -.03em; }
 .limb2 { animation: slide var(--stride, 260ms) ease-in-out infinite alternate; }
 .slide-b { animation-delay: calc(var(--stride, 260ms) * -1); }
 
+/* 러닝(실내): 트레드밀 */
+.tm-deck { fill: #3E4A46; }
+.tm-belt { fill: #26302D; }
+.tm-stripes { stroke: #56635E; stroke-width: 2; animation: belt var(--belt, 240ms) linear infinite; }
+.tm-roller { fill: #8A9993; }
+.tm-leg, .tm-post, .tm-rail { stroke: #3E4A46; stroke-linecap: round; fill: none; }
+.tm-leg { stroke-width: 4; } .tm-post { stroke-width: 6; } .tm-rail { stroke-width: 3; }
+.tm-console { fill: #3E4A46; }
+.tm-screen { fill: #0F2A24; }
+.tm-num { font-family: var(--font); font-weight: 700; font-size: 17px; fill: var(--mint); font-variant-numeric: tabular-nums; }
+.tm-u, .tm-sub { font-family: var(--font); font-size: 8.5px; fill: color-mix(in srgb, var(--mint) 70%, white); font-weight: 500; }
+.bob { animation: bob var(--side, .4s) ease-in-out infinite alternate; }
+.bob .limb { animation-duration: var(--side, .4s); }
+.bob .swing-b { animation-delay: calc(var(--side, .4s) * -1); }
+
 /* 근력 */
 .mat { fill: color-mix(in srgb, var(--other) 35%, white); }
 .floor { stroke: var(--line); stroke-width: 2; }
@@ -208,6 +223,8 @@ h1 { margin: 0 0 6px; font-size: 1.7rem; letter-spacing: -.03em; }
 @keyframes pedal { from { transform: rotate(-14deg); } to { transform: rotate(12deg); } }
 @keyframes slide { from { transform: translateX(-4px); } to { transform: translateX(4px); } }
 @keyframes run-swing { from { transform: rotate(-28deg); } to { transform: rotate(28deg); } }
+@keyframes belt { to { transform: translateX(-14px); } }
+@keyframes bob { from { transform: translateY(0); } to { transform: translateY(-.8px); } }
 @keyframes cloud { to { transform: translateX(14px); } }
 @keyframes sway { from { transform: rotate(-1.6deg); } to { transform: rotate(1.6deg); } }
 @keyframes zzz { 0% { transform: translateY(6px); opacity: 0; } 30% { opacity: 1; } 100% { transform: translateY(-10px); opacity: 0; } }

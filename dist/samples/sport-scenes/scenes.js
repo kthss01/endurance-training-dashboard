@@ -226,6 +226,35 @@
     };
   }
 
+  /* ---------- 3-1. 러닝(실내): 트레드밀 ---------- */
+  // d: { totalKm, paceSec, count, minutes } — 벨트 속도와 다리 속도에 평균 페이스를 반영
+  function renderTreadmillScene(el, d) {
+    const id = uid('tm');
+    const beltMs = Math.round(clamp(d.paceSec * 0.6, 120, 400)), sideMs = Math.round(clamp(d.paceSec * 0.9, 180, 600));
+    let stripes = '';
+    for (let x = 30; x < 262; x += 14) stripes += `M${x} 137.5V146.5`;
+    const svg = mount(el, 320, 170, `
+      <defs><clipPath id="${id}"><rect x="44" y="136" width="188" height="12" rx="6"/></clipPath></defs>
+      <path d="M8 158H312" class="floor"/>
+      <text x="12" y="22" class="cap strong">실내 트레드밀</text>
+      <text x="12" y="36" class="cap">400m 트랙 ${num(d.totalKm / 0.4, 1)}바퀴 분량</text>
+      <path d="M56 148V157M220 148V157" class="tm-leg"/>
+      <path d="M228 138L246 60" class="tm-post"/><path d="M244 76L184 88" class="tm-rail"/>
+      <rect x="40" y="134" width="196" height="16" rx="8" class="tm-deck"/>
+      <g clip-path="url(#${id})"><rect x="44" y="136" width="188" height="12" class="tm-belt"/><path d="${stripes}" class="tm-stripes" style="--belt:${beltMs}ms"/></g>
+      <circle cx="50" cy="142" r="4" class="tm-roller"/><circle cx="226" cy="142" r="4" class="tm-roller"/>
+      <rect x="196" y="12" width="112" height="50" rx="9" class="tm-console"/>
+      <rect x="202" y="18" width="100" height="38" rx="5" class="tm-screen"/>
+      <text x="252" y="40" text-anchor="middle" class="tm-num"><tspan class="n">0.0</tspan><tspan class="tm-u"> km</tspan></text>
+      <text x="252" y="51" text-anchor="middle" class="tm-sub">${d.paceSec ? `${Math.floor(d.paceSec / 60)}:${String(Math.round(d.paceSec % 60)).padStart(2, '0')}` : '–'} /km · ${d.count}회</text>
+      <g transform="translate(128 134) scale(2.1)"><g class="bob" style="--side:${sideMs}ms">${runnerSide()}</g></g>`);
+    const nEl = svg.querySelector('.n');
+    return {
+      duration: 2600, loop: false,
+      frame(p) { nEl.textContent = num(p >= 1 ? d.totalKm : easeOut(p) * d.totalKm, 1); }
+    };
+  }
+
   /* ---------- 3. 러닝: 400m 트랙 ---------- */
   function renderRunScene(el, d) {
     const cx = 160, cy = 88, a = 70, R = 43, L = 4 * a + 2 * Math.PI * R;
@@ -478,5 +507,5 @@
     };
   }
 
-  global.SportScenes = { summarizeWeek, renderSwimScene, renderBikeScene, renderRunScene, renderStrengthScene, renderRestScene, renderTriathlonScene, createScenePlayer };
+  global.SportScenes = { summarizeWeek, renderSwimScene, renderBikeScene, renderRunScene, renderTreadmillScene, renderStrengthScene, renderRestScene, renderTriathlonScene, createScenePlayer };
 })(window);

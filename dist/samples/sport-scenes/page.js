@@ -52,14 +52,25 @@
     note: b.memo
   }));
 
-  /* 러닝 */
+  /* 러닝: 실내(트레드밀) 기록이면 트레드밀을 기본으로, 트랙 환산을 변형으로 */
   const rn = sum.run;
-  if (rn.count) cards.push({
-    sport: 'run', title: '러닝 · 400m 트랙', tag: '이번 주',
-    aria: `러닝 장면: 이번 주 ${num(rn.totalKm, 1)}km, 400m 트랙 ${num(rn.totalKm / 0.4, 1)}바퀴. 평균 페이스 km당 ${pace(rn.paceSec)}.`,
+  const runStats = [stat('이번 주 거리', num(rn.totalKm, 1), 'km'), stat('평균 페이스', pace(rn.paceSec), '/km'), stat('횟수 · 시간', `${rn.count}회`, U.dur(rn.minutes)), stat('요일', rn.days.join('·'))];
+  const runNote = `벨트·다리 속도와 잔상 간격은 평균 페이스를 반영해요.${rn.unconfirmed ? ` 기기 기록 확인 전인 러닝 ${rn.unconfirmed}건(미확인)은 합계에서 뺐어요.` : ''}`;
+  const runTread = {
+    tab: '트레드밀',
+    aria: `러닝 장면(실내 트레드밀): 이번 주 ${num(rn.totalKm, 1)}km, ${rn.count}회, 평균 페이스 km당 ${pace(rn.paceSec)}. 벨트 속도에 페이스를 반영.`,
+    build: el => SC.renderTreadmillScene(el, rn), stats: runStats, note: runNote
+  };
+  const runTrack = {
+    tab: '400m 트랙 환산',
+    aria: `러닝 장면: 이번 주 ${num(rn.totalKm, 1)}km를 400m 트랙 ${num(rn.totalKm / 0.4, 1)}바퀴로 환산. 평균 페이스 km당 ${pace(rn.paceSec)}.`,
     build: el => SC.renderRunScene(el, rn),
     stats: [stat('이번 주 거리', num(rn.totalKm, 1), 'km'), stat('400m 트랙', num(rn.totalKm / 0.4, 1), '바퀴'), stat('평균 페이스', pace(rn.paceSec), '/km'), stat('횟수 · 시간', `${rn.count}회`, U.dur(rn.minutes))],
-    note: '러너 속도와 잔상 간격은 평균 페이스를 반영해요.'
+    note: runNote
+  };
+  if (rn.count) cards.push({
+    sport: 'run', title: rn.indoor ? '러닝 · 짐박스 트레드밀' : '러닝', tag: '이번 주',
+    variants: rn.indoor ? [runTread, runTrack] : [runTrack, runTread]
   });
 
   /* 휴식일 */
@@ -78,7 +89,7 @@
   grid.innerHTML = cards.map((c, i) => {
     const v = c.variants ? c.variants[0] : c;
     const tabs = c.variants && c.variants.length > 1
-      ? `<div class="tabs" role="group" aria-label="레인 길이">${c.variants.map((x, j) => `<button type="button" data-v="${j}" aria-pressed="${j === 0}">${x.tab}</button>`).join('')}</div>` : '';
+      ? `<div class="tabs" role="group" aria-label="장면 변형">${c.variants.map((x, j) => `<button type="button" data-v="${j}" aria-pressed="${j === 0}">${x.tab}</button>`).join('')}</div>` : '';
     return `
     <article class="scene-card${c.wide ? ' wide' : ''}${c.mini ? ' mini' : ''}" data-i="${i}" style="--accent: var(--${c.sport}); --soft: var(--${c.soft || (c.sport === 'mint' ? 'surface' : c.sport + '-soft')})">
       <div class="scene" role="img" aria-label="${esc(v.aria)}"></div>
