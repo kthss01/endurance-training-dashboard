@@ -282,7 +282,7 @@ section.card { margin-bottom: 20px; }
 .tooltip .dim { color: var(--side-ink); }
 .sport-summary { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-top: 14px; }
 .sport-summary > div { display: flex; gap: 9px; align-items: center; min-width: 0; }
-.sport-summary small { display: block; font-size: .72rem; color: var(--muted); white-space: nowrap; }
+.sport-summary small:not(.u) { display: block; font-size: .72rem; color: var(--muted); white-space: nowrap; }
 .sport-summary strong { font-size: 1rem; white-space: nowrap; }
 
 /* ───────── 히트맵 ───────── */

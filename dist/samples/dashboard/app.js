@@ -371,7 +371,8 @@
       const miss = st.sessions.find((s) => s.status === 'missed' && s.sport === bigSp);
       text += bigD < 0 && miss ? ` — ${dow(miss.date)}요일 ${miss.title} ${miss.w && miss.w.attendance === '불참' ? '불참' : '미실행'} 영향이에요.` : '예요.';
     } else {
-      text = `지금까지 <b>${U.dur(cur.total)}</b> — 남은 계획 ${U.dur(st.remainingMin)}을 마치면 계획의 ${Math.round(((cur.total + st.remainingMin) / cur.plan) * 100)}%가 돼요. 지난주는 ${U.dur(prev.total)}였어요.`;
+      const cands = st.sessions.filter((s) => s.status === 'planned' && s.kind === 'candidate').length;
+      text = `지금까지 <b>${U.dur(cur.total)}</b>(지난주 ${U.dur(prev.total)}). 남은 기본 일정은 ${U.dur(st.remainingMin)}${cands ? `이고, 주말 후보 세션 ${cands}개는 상황에 맞게 골라요.` : '이에요.'}`;
     }
     $('#trendSummary').innerHTML = text;
     $('#trendLegend').innerHTML = SPORTS.map((sp) => `<span><i style="background:var(--${sp})"></i>${LABEL[sp]}</span>`).join('') + '<span><i class="plan-dash"></i>계획 총량</span>';
