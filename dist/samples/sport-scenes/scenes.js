@@ -153,7 +153,7 @@
     const indoor = !!w.indoor && Array.isArray(w.powerSeries);
     const series = indoor ? w.powerSeries : w.elevationProfile;
     const n = series.length, max = Math.max(...series), min = indoor ? 0 : Math.min(...series);
-    let back, front, samples, extra = '', peakX = Infinity;
+    let back, front, samples, extra = '', extra2 = '', peakX = Infinity, cum = [], cumScale = 0;
     if (indoor) {
       const slot = (right - left) / n, avg = w.avgPowerW;
       const hOf = v => (v / max) * (base - top);
@@ -163,39 +163,64 @@
       samples = spline([[left, pts[0][1]], ...pts, [right, pts[n - 1][1]]], 8);
       const ay = (base - hOf(avg)).toFixed(1);
       extra = `<rect x="0" y="${base}" width="${W}" height="20" class="ground"/>
-        <path d="M${left} ${ay}H${right}" class="avg-line"/><text x="${right}" y="${ay - 4}" text-anchor="end" class="cap">평균 ${avg}W</text>`;
+        <path d="M${left} ${ay}H${right}" class="avg-line"/><text x="${right - 4}" y="${Number(ay) + 11}" text-anchor="end" class="cap on-bar">평균선 ${avg}W</text>`;
     } else {
       const pts = series.map((v, i) => [left + (i * (right - left)) / (n - 1), base - 6 - ((v - min) / (max - min)) * (base - 6 - top)]);
       samples = spline(pts, 10);
       const d = `M${left} 170L` + samples.map(([x, y]) => `${x.toFixed(1)} ${y.toFixed(1)}`).join('L') + `L${right} 170Z`;
       back = `<path d="${d}" class="hill-base"/>`; front = `<path d="${d}" class="hill-on"/>`;
+      // Zwift 가상 코스 느낌: 능선을 따라 도로, 언덕 비탈에 나무
+      const ridge = 'M' + samples.map(([x, y]) => `${x.toFixed(1)} ${y.toFixed(1)}`).join('L');
+      const trees = [0.12, 0.3, 0.47, 0.66, 0.85].map(f => {
+        const tx = left + f * (right - left), ty = yAt(samples, tx) + 16;
+        return `<path d="M${tx.toFixed(1)} ${(ty - 13).toFixed(1)}l5.5 11h-11z" class="tree"/>`;
+      }).join('');
       const pi = series.indexOf(max), [px, py] = pts[pi];
       peakX = px;
-      extra = `<g class="cloud c1"><ellipse cx="70" cy="26" rx="16" ry="6"/><ellipse cx="78" cy="21" rx="8" ry="6"/></g>
-        <g class="cloud c2"><ellipse cx="200" cy="34" rx="13" ry="5"/><ellipse cx="206" cy="30" rx="6" ry="5"/></g>
-        <circle cx="262" cy="30" r="10" class="sun"/>
-        <g class="peak" transform="translate(${px.toFixed(1)} ${py.toFixed(1)})"><path d="M0 0V-16" class="pole"/><path d="M0 -16h10l-3 3.5 3 3.5h-10" class="flag"/><text y="-20" text-anchor="middle" class="cap">최고 ${max}m</text></g>`;
+      extra = `<g class="cloud c1"><ellipse cx="60" cy="48" rx="14" ry="5"/><ellipse cx="67" cy="44" rx="7" ry="5"/></g>
+        <g class="cloud c2"><ellipse cx="236" cy="56" rx="12" ry="4.5"/><ellipse cx="241" cy="52" rx="6" ry="4.5"/></g>
+        <circle cx="292" cy="46" r="8" class="sun"/>`;
+      front += trees;
+      extra2 = `<path d="${ridge}" class="road-ridge"/><path d="${ridge}" class="road-center"/>
+        <g class="peak" transform="translate(${px.toFixed(1)} ${(py - 3).toFixed(1)})"><path d="M0 0V-16" class="pole"/><path d="M0 -16h10l-3 3.5 3 3.5h-10" class="flag"/><text y="-20" text-anchor="middle" class="cap">KOM ${max}m</text></g>`;
+      // 누적 오르막(프로필 상승분)을 실제 획득 고도로 환산
+      let acc = 0;
+      cum = series.map((v, i) => (acc += i ? Math.max(0, v - series[i - 1]) : 0));
+      cumScale = acc ? (w.elevationM || 0) / acc : 0;
     }
     const km = w.distanceKm;
+    // 게임 HUD 칩(가상 라이딩 화면처럼 상단에 실시간 값)
+    const chip = (x, inner) => `<g transform="translate(${x} 6)"><rect width="72" height="19" rx="9.5" class="hud"/><text x="36" y="13.3" text-anchor="middle" class="hud-t">${inner}</text></g>`;
+    const hud = indoor
+      ? chip(8, `⚡ <tspan class="h-w">0</tspan> W`) + chip(84, `<tspan class="h-km">0</tspan> km`) + chip(160, `<tspan class="h-min">0</tspan> 분`) + chip(236, `평균 ${w.avgPowerW}W`)
+      : chip(8, `<tspan class="h-km">0</tspan> km`) + chip(84, `↑ <tspan class="h-up">0</tspan> m`) + chip(160, `평균 ${w.avgPowerW || '–'}W`) + chip(236, `${num(w.avgSpeedKmh, 1)} km/h`);
     const svg = mount(el, W, 170, `
-      <defs><clipPath id="${id}"><rect class="reveal" width="${W}" height="170"/></clipPath></defs>
-      ${indoor ? '' : extra}${back}<g clip-path="url(#${id})">${front}</g>${indoor ? extra : ''}
-      <text x="${right}" y="18" text-anchor="end" class="cap">${indoor ? '실내 · 4분 평균 파워' : '고도 프로필'}</text>
-      <text x="16" y="30" class="count bike-c-text"><tspan class="n">0</tspan><tspan class="u"> km</tspan></text>
-      <text x="16" y="46" class="cap gain">${indoor ? `평균 ${w.avgPowerW} W · ${w.deviceMin}분` : `획득 고도 ${w.elevationM} m`}</text>
+      <defs><pattern id="${id}-g" width="16" height="16" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r=".9" class="grid-dot"/></pattern>
+        <clipPath id="${id}"><rect class="reveal" width="${W}" height="170"/></clipPath></defs>
+      <rect width="${W}" height="170" fill="url(#${id}-g)"/>
+      ${indoor ? '' : extra}${back}<g clip-path="url(#${id})">${front}</g>${indoor ? extra : extra2}
+      <text x="${left}" y="40" class="cap">${indoor ? '가상 코스 · 4분 평균 파워' : '가상 코스 · 고도 프로필'}</text>
+      ${hud}
       <g class="bike">${bikeRider()}</g>`);
     const bike = svg.querySelector('.bike'), reveal = svg.querySelector('.reveal');
-    const nEl = svg.querySelector('.n'), gain = svg.querySelector('.gain'), peak = svg.querySelector('.peak');
+    const hKm = svg.querySelector('.h-km'), hW = svg.querySelector('.h-w'), hMin = svg.querySelector('.h-min'), hUp = svg.querySelector('.h-up');
+    const peak = svg.querySelector('.peak');
     return {
       duration: 3600, loop: false,
       frame(p) {
-        const e = easeInOut(p), bx = left + 8 + e * (right - left - 16), by = yAt(samples, bx);
+        const e = easeInOut(p), bx = left + 8 + e * (right - left - 16), by = yAt(samples, bx) - (indoor ? 0 : 2.5);
         const ang = clamp((Math.atan((yAt(samples, bx + 7) - yAt(samples, bx - 7)) / 14) * 180) / Math.PI, -28, 28);
         bike.setAttribute('transform', `translate(${bx.toFixed(1)} ${by.toFixed(1)}) rotate(${ang.toFixed(1)}) scale(.9)`);
         reveal.setAttribute('transform', `scale(${(bx / W).toFixed(4)} 1)`);
         bike.classList.toggle('moving', p > 0 && p < 1);
-        nEl.textContent = p >= 1 ? num(km, 1) : num(e * km, 1);
-        gain.classList.toggle('on', p >= 1);
+        hKm.textContent = num(p >= 1 ? km : e * km, 1);
+        const f = clamp((bx - left) / (right - left), 0, 1);
+        if (hW) hW.textContent = p >= 1 ? w.avgPowerW : series[clamp(Math.floor(f * n), 0, n - 1)];
+        if (hMin) hMin.textContent = Math.round((p >= 1 ? 1 : e) * (w.deviceMin || 0));
+        if (hUp) {
+          const fi = f * (n - 1), i0 = Math.floor(fi), i1 = Math.min(n - 1, i0 + 1);
+          hUp.textContent = p >= 1 ? (w.elevationM || 0) : Math.round(lerp(cum[i0], cum[i1], fi - i0) * cumScale);
+        }
         if (peak) peak.classList.toggle('on', bx >= peakX);
       }
     };
