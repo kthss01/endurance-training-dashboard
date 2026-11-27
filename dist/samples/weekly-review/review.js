@@ -153,9 +153,11 @@
     const commute = S.commute.filter(c => c.date >= S.week.start && c.date <= S.week.end);
     // 편도(퇴근 후 운동 이동으로 이어지는 날)는 집 도착을 기대하지 않는다
     const commuteMissing = commute.filter(c => [c.leaveHome, c.arriveOffice, c.leaveOffice, c.trip === '왕복' ? c.arriveHome : ''].some(v => v == null)).length;
-    const linked = plan.filter(p => p.w).length;
+    // 변경된 원래 계획과 선택하지 않은 후보는 운동 행이 없어도 정상이므로 제외
+    const needRow = plan.filter(p => p.status !== 'changed' && p.status !== 'skipped');
+    const linked = needRow.filter(p => p.w).length, noRow = needRow.filter(p => !p.w);
     const items = [
-      { t: '계획–운동 연결', v: `${linked}/${plan.length}`, r: linked / plan.length, s: plan.filter(p => !p.w).map(p => `${dow(p.date)} ${p.title}`).join(', ') + ' 운동 행 없음', tip: '계획 세션 중 운동 기록 행과 연결된 수' },
+      { t: '계획–운동 연결', v: `${linked}/${needRow.length}`, r: linked / needRow.length, s: noRow.length ? noRow.map(p => `${dow(p.date)} ${p.title}`).join(', ') + ' 운동 행 없음' : '모두 연결', tip: '운동 행이 있어야 하는 계획 세션 중 연결된 수\n(변경된 원래 계획·선택 안 한 후보 제외)' },
       { t: '운동 세부 데이터 보완', v: `${devSrc.length}/${attended.length}`, r: devSrc.length / attended.length, s: `Garmin·Strava 원본 ID 연결 · 나머지 수동`, tip: attended.map(w => `${dow(w.date)} ${w.name}: ${w.source}${w.sourceId ? ' ' + w.sourceId : ''}`).join('\n') },
       { t: '수면 자료', v: `${sleepKnown.length}/7일`, r: sleepKnown.length / 7, s: sleepRows.filter(s => s.actualMin == null).map(s => `${dow(s.wakeDate)}: 기상 시각만`).join(', ') || '모든 날 기록', tip: '실제 수면 분이 있는 기상일 수' },
       { t: '체중 측정', v: `${weights.length}회`, r: Math.min(1, weights.length / 7), s: weights.length ? `평균 ${(sum(weights, w => w.kg) / weights.length).toFixed(1)}kg` : '측정 없음', tip: weights.map(w => `${dow(w.date)} ${w.time} ${w.kg}kg`).join('\n') },
