@@ -16,7 +16,7 @@
       <a class="back" href="../">← 샘플 모음</a>
       <p class="eyebrow">DESIGN SAMPLE · 합성 데이터</p>
       <h1>일간 타임라인 · 생활 기록</h1>
-      <p class="lead">기상부터 취침까지 하루 흐름과 수면·체중·이동 기록을 한 화면에 모았습니다. 시각이 확인되지 않은 기록은 추정하지 않고 따로 모아 두며, 주말 점검 때 빠진 값을 표에서 바로 찾을 수 있습니다.</p>
+      <p class="lead">기상부터 취침까지 하루 흐름(오전·저녁 2세션, 운동 이동 포함)과 수면·체중·이동 기록을 한 화면에 모았습니다. 예정은 점선으로 실제와 같은 시각 축에 겹쳐 보여 줍니다. 시각이 확인되지 않은 기록은 추정하지 않고 따로 모아 두며, 주말 점검 때 빠진 값을 표에서 바로 찾을 수 있습니다.</p>
       <div class="meta">
         <span class="pill">주간 <b id="week-label"></b></span>
         <span class="pill">Asia/Seoul · 월–일</span>
@@ -36,13 +36,21 @@
 
       <div class="day-picker" id="day-picker" role="group" aria-label="요일 선택"></div>
 
-      <h3 class="sub-title">운영 기준 순서 <span class="muted">기상 → 수영장 도착 → 운동 → 회사 도착 → 식사 → 퇴근 → 취침</span></h3>
+      <h3 class="sub-title">운영 기준 순서 <span class="muted">기상 → 오전 운동(도착·시작–종료) → 회사 도착 → 식사 → 퇴근 → 저녁 운동 → 취침</span></h3>
       <ol class="order-strip" id="order-strip"></ol>
 
+      <section class="flow" id="flow" aria-labelledby="flow-title" hidden>
+        <h3 class="sub-title" id="flow-title">장소 흐름 <span class="muted">운동 이동이 있는 날</span></h3>
+        <ol class="flow-list" id="flow-list"></ol>
+      </section>
+
       <ul class="legend tl-legend" aria-label="타임라인 범례">
-        <li><i class="sw sw-bar" style="--c: var(--swim)"></i><i class="sw sw-bar" style="--c: var(--bike)"></i><i class="sw sw-bar" style="--c: var(--run)"></i><i class="sw sw-bar" style="--c: var(--other)"></i>운동(수영·라이딩·러닝·기타)</li>
-        <li><i class="sw sw-planned"></i>예정(실제 시각 아님)</li>
-        <li><i class="sw sw-bar" style="--c: var(--commute)"></i>출퇴근</li>
+        <li><i class="sw sw-bar" style="--c: var(--swim)"></i><i class="sw sw-bar" style="--c: var(--bike)"></i><i class="sw sw-bar" style="--c: var(--run)"></i><i class="sw sw-bar" style="--c: var(--other)"></i>실제 운동(수영·라이딩·러닝·기타)</li>
+        <li><i class="sw sw-planned"></i>예정(계획) — 실제와 겹쳐 표시</li>
+        <li><i class="sw sw-planned sw-faint"></i>후보 · 선택 안 함</li>
+        <li><i class="sw sw-planned sw-changed"></i>변경</li>
+        <li><i class="sw sw-planned sw-missed">✕</i>미실행 <i class="sw sw-planned sw-q">?</i>확인 전·미기록</li>
+        <li><i class="sw sw-bar" style="--c: var(--mode-subway)"></i>출퇴근 <i class="sw sw-bar" style="--c: var(--mode-ebike)"></i>전기자전거 <i class="sw sw-bar" style="--c: var(--mode-car)"></i>자동차</li>
         <li><i class="sw sw-dot" style="--c: var(--meal)"></i>식사 <i class="sw sw-dot sw-fuel"></i>보급</li>
         <li><i class="sw sw-dot" style="--c: var(--sleep)"></i>기상 <i class="sw sw-ring"></i>취침 <i class="sw sw-diamond"></i>체중</li>
         <li><i class="sw sw-night"></i>수면 시간대</li>
@@ -64,7 +72,7 @@
       </div>
 
       <details class="tl-list">
-        <summary>시간순 목록으로 보기</summary>
+        <summary>시간순 목록으로 보기 <span class="muted">(항목에 올리면 타임라인에서 강조)</span></summary>
         <ol id="tl-list"></ol>
       </details>
     </section>
