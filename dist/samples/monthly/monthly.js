@@ -447,11 +447,156 @@
       <li><span class="lg-streak"></span><span>운동 연속 중인 날</span></li></ul>`;
   }
 
+  /* ── 하루 상세 패널 ─────────────────────────────────────────── */
+  const hhmm = v => (v ? U.hhmm(v) : null);
+  const timeOr = v => hhmm(v) || '<span class="muted">미확인</span>';
+
+  function sessionDetailHTML(s) {
+    const w = s.w, p = s.p;
+    const facts = [];
+    if (s.status === 'done' && w) {
+      facts.push(`<span>${icon('clock', 'ic ic-xs')}${timeOr(w.start)}–${timeOr(w.end)}</span>`);
+      if (w.deviceMin != null) facts.push(`<span class="num"><b>${dur(w.deviceMin)}</b></span>`);
+      if (w.distanceKm != null) facts.push(`<span class="num"><b>${w.distanceKm}</b><span class="unit">km</span></span>`);
+      if (w.avgHr != null) facts.push(`<span class="num">평균 ${w.avgHr}<span class="unit">bpm</span></span>`);
+    } else if (p && (s.status === 'planned' || s.status === 'candidate')) {
+      facts.push(`<span class="num">${p.plannedMin}분 계획</span>`);
+    }
+    const memo = s.status === 'change' ? (p.note || '이 주에 변경됨') : (w?.memo || '');
+    const src = s.status === 'done' && w ? `<span class="src">출처 ${esc(w.source)}${w.sourceId ? '' : ' · 원본 ID 없음'}</span>` : '';
+    const kindTag = p?.kind === 'candidate' ? '<span class="kind-tag">후보</span>' : p?.kind === 'change' ? '<span class="kind-tag is-change">변경</span>' : '';
+    const keyTag = p?.key ? '<span class="kind-tag is-key">핵심</span>' : '';
+    return `<li class="ses s-${s.sport} st-${s.status}${passFilter(s) ? '' : ' is-dim'}">
+      ${dotSVG(s, 'dot dot-lg')}
+      <div class="ses-main">
+        <div class="ses-top">
+          <span class="ses-time num">${esc(s.time)}</span>
+          <b class="ses-title">${esc(s.title)}</b>${kindTag}${keyTag}
+          <span class="pill pill-${s.status}">${STATUS_LABEL[s.status]}</span>
+        </div>
+        <div class="ses-place muted">${esc(p?.place || w?.place || '')}</div>
+        ${facts.length ? `<div class="ses-facts">${facts.join('')}</div>` : ''}
+        ${memo ? `<p class="ses-memo">${esc(memo)}</p>` : ''}
+        ${src}
+      </div>
+    </li>`;
+  }
+
+  function daySummaryLine(d) {
+    const by = st => d.sessions.filter(s => s.status === st).length;
+    if (!d.sessions.length) return '계획된 세션이 없는 날이에요.';
+    if (d.isFuture) {
+      const base = d.sessions.filter(s => s.p?.kind === 'base').length, cand = by('candidate');
+      return `계획만 있는 날 · 기본 ${base}개${cand ? ` · 후보 ${cand}개` : ''}`;
+    }
+    const parts = [];
+    [['done', '완료'], ['planned', '예정'], ['missed', '미실행'], ['unknown', '미확인'], ['unlogged', '미기록'], ['change', '변경'], ['skipped', '후보 선택 안 함']]
+      .forEach(([k, label]) => { const n = by(k); if (n) parts.push(`${label} ${n}`); });
+    return parts.join(' · ');
+  }
+
+  function renderDetail() {
+    const d = dayOf.get(state.selected);
+    const i = M.dates.indexOf(d.date);
+    const prev = M.dates[i - 1], next = M.dates[i + 1];
+
+    // 식사: 기록된 행 + 시간이 지났는데 없는 기본 끼니(미기록)
+    const missingMeals = d.isFuture ? [] : Object.entries(MEAL_DUE)
+      .filter(([meal, due]) => passed(d.date, due) && !d.meals.some(m => m.meal === meal)).map(([meal]) => meal);
+    const order = { 아침: 1, 점심: 2, 간식: 3, 보급: 3, 저녁: 4 };
+    const mealRows = d.meals.slice().sort((a, b) => (a.time || '').localeCompare(b.time || '') || order[a.meal] - order[b.meal]).map(m => `
+      <li class="meal">
+        <span class="meal-face">${faceSVG(m.rating, 'face-svg')}</span>
+        <div><div class="meal-top"><b>${esc(m.meal)}</b><span class="num muted">${m.time || '시각 없음'}</span>${m.rating ? `<span class="rate rate-${m.rating}">${U.ratingLabel[m.rating]}</span>` : '<span class="rate">미평가</span>'}</div>
+        <span class="meal-food">${esc(m.food)}${m.carbsG ? ` · 탄수화물 ${m.carbsG}g` : ''}</span></div>
+      </li>`).join('') + missingMeals.map(meal => `
+      <li class="meal is-missing">
+        <span class="meal-face">${faceSVG(null, 'face-svg')}</span>
+        <div><div class="meal-top"><b>${meal}</b><span class="rate">미기록</span></div><span class="meal-food muted">기록 없음</span></div>
+      </li>`).join('');
+
+    const moveRows = d.moves.map(mv => `
+      <li class="move">${icon('commute', 'ic ic-move')}
+        <span><b>${esc(mv.from)} → ${esc(mv.to)}</b><span class="muted"> · ${esc(mv.mode)} · ${esc(mv.purpose)}</span></span>
+        <span class="num move-km">${mv.km}<span class="unit">km</span></span>
+        <span class="num muted move-time">${mv.depart || '미확인'}–${mv.arrive || '미확인'}</span>
+      </li>`).join('');
+
+    const sl = d.sleep;
+    const sleepHTML = d.isFuture ? '' : `
+      <div class="life">
+        <div class="life-item">${icon('sleep', 'ic life-ic is-sleep')}<div><span class="kv-label">수면 (기상일 기준)</span>
+          ${sl ? `<b class="num">${sl.actualMin != null ? dur(sl.actualMin) : '<span class="muted">미확인</span>'}</b><span class="kv-sub num">${hhmm(sl.start) || '미확인'} → ${hhmm(sl.wake) || '미확인'} · ${esc(sl.source)}</span>`
+                : '<b class="muted">미기록</b>'}</div></div>
+        <div class="life-item">${icon('weight', 'ic life-ic is-weight')}<div><span class="kv-label">체중</span>
+          ${d.weight ? `<b class="num">${d.weight.kg}<span class="unit">kg</span></b><span class="kv-sub num">${d.weight.time} 측정</span>`
+                     : `<b class="muted">${[1, 3, 5].includes(d.dow) ? '미측정' : '측정일 아님'}</b>`}</div></div>
+      </div>`;
+
+    const comp = d.compExp ? `<span class="dt-comp num" title="그날 기대한 기록 칸 중 채워진 칸">기록 ${d.compGot}/${d.compExp}</span>` : '';
+
+    $('#detail').innerHTML = `
+      <div class="dt-head">
+        <button type="button" class="icon-btn" data-go="${prev || ''}" ${prev ? '' : 'disabled'} aria-label="전날">${icon('chev-l')}</button>
+        <div class="dt-title">
+          <h2 id="detailTitle">${longDate(d.date)}</h2>
+          <div class="dt-tags">${d.isToday ? '<span class="today-tag">오늘</span>' : ''}${d.isFuture ? '<span class="future-tag">계획</span>' : ''}${d.holiday ? `<span class="holiday-tag">${esc(d.holiday)}</span>` : ''}${comp}</div>
+        </div>
+        <button type="button" class="icon-btn" data-go="${next || ''}" ${next ? '' : 'disabled'} aria-label="다음 날">${icon('chev-r')}</button>
+        <button type="button" class="icon-btn dt-close" data-close aria-label="상세 닫기">${icon('close')}</button>
+      </div>
+      <p class="dt-sum">${esc(daySummaryLine(d))}</p>
+      <section class="dt-sec"><h3>세션</h3>
+        ${d.sessions.length ? `<ul class="ses-list">${d.sessions.map(sessionDetailHTML).join('')}</ul>` : '<p class="muted empty">세션 없음</p>'}
+      </section>
+      ${moveRows ? `<section class="dt-sec"><h3>운동 이동 <span class="muted h3-note">훈련 시간과 별도</span></h3><ul class="move-list">${moveRows}</ul></section>` : ''}
+      ${d.isFuture ? '' : `<section class="dt-sec"><h3>식사</h3>${mealRows ? `<ul class="meal-list">${mealRows}</ul>` : '<p class="muted empty">식사 기록 없음</p>'}</section>`}
+      ${sleepHTML ? `<section class="dt-sec"><h3>수면 · 체중</h3>${sleepHTML}</section>` : ''}
+      <a class="day-link" href="../daily/#${d.date}">${icon('clock')}<span>이 날 일간 타임라인 보기</span>${icon('chev-r')}</a>`;
+  }
+
+  /* ── 선택·시트 ─────────────────────────────────────────────── */
+  const sheetMQ = window.matchMedia('(max-width: 1099px)');
+  let lastFocus = null;
+
+  function openSheet() {
+    if (!sheetMQ.matches) return;
+    lastFocus = document.activeElement;
+    $('#backdrop').hidden = false;
+    $('#detail').classList.add('is-open');
+    $('#detail').setAttribute('role', 'dialog');
+    $('#detail').setAttribute('aria-modal', 'true');
+    $('#detail').setAttribute('aria-labelledby', 'detailTitle');
+    document.body.classList.add('sheet-open');
+    requestAnimationFrame(() => $('#detail [data-close]')?.focus());
+  }
+  function closeSheet() {
+    if (!$('#detail').classList.contains('is-open')) return;
+    $('#detail').classList.remove('is-open');
+    $('#detail').removeAttribute('role');
+    $('#detail').removeAttribute('aria-modal');
+    $('#backdrop').hidden = true;
+    document.body.classList.remove('sheet-open');
+    const cell = $(`.day[data-date="${state.selected}"]`);
+    (cell || lastFocus)?.focus();
+  }
+
+  function select(date, { focusCell = false, open = false } = {}) {
+    if (!dayOf.has(date)) return;
+    state.selected = date;
+    renderCalendar();
+    renderDetail();
+    if (focusCell) $(`.day[data-date="${date}"]`)?.focus();
+    if (open) openSheet();
+    else if ($('#detail').classList.contains('is-open')) requestAnimationFrame(() => $('#detail [data-close]')?.focus());
+  }
+
   /* ── 시작 ─────────────────────────────────────────────────── */
   function renderAll() {
     renderCalendar();
     renderMonthSummary();
     renderChips();
+    renderDetail();
   }
 
   $('#chips').addEventListener('click', e => {
@@ -461,6 +606,42 @@
     renderAll();
     $(`#chips [data-filter="${state.filter}"]`).focus();
   });
+
+  $('#calBody').addEventListener('click', e => {
+    const cell = e.target.closest('.day');
+    if (cell) select(cell.dataset.date, { focusCell: true, open: true });
+  });
+
+  // 방향키로 날짜 이동(←→ 하루, ↑↓ 한 주), Home/End = 주 처음·끝
+  $('#calBody').addEventListener('keydown', e => {
+    const cell = e.target.closest('.day');
+    if (!cell) return;
+    const i = M.dates.indexOf(cell.dataset.date);
+    const step = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 }[e.key];
+    let j = null;
+    if (step) j = i + step;
+    if (e.key === 'Home') j = i - (i % 7);
+    if (e.key === 'End') j = i - (i % 7) + 6;
+    if (j == null || j < 0 || j >= M.dates.length) return;
+    e.preventDefault();
+    select(M.dates[j], { focusCell: true });
+  });
+
+  $('#detail').addEventListener('click', e => {
+    const go = e.target.closest('[data-go]');
+    if (go && go.dataset.go) {
+      // 패널을 다시 그려도 같은 방향 버튼에 초점을 남긴다
+      const label = go.getAttribute('aria-label');
+      select(go.dataset.go);
+      const again = $(`#detail [aria-label="${label}"]`);
+      (again && !again.disabled ? again : $('#detail [data-close]'))?.focus();
+      return;
+    }
+    if (e.target.closest('[data-close]')) closeSheet();
+  });
+  $('#backdrop').addEventListener('click', closeSheet);
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') closeSheet(); });
+  sheetMQ.addEventListener('change', () => { if (!sheetMQ.matches) closeSheet(); });
 
   renderStreaks();
   renderLegend();
