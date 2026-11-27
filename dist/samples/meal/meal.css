@@ -355,3 +355,13 @@ h3 { font-size: .92rem; letter-spacing: -.01em; margin-bottom: 10px; }
 .dl-untimed:empty { display: none; }
 .dl-un-label { font-weight: 700; color: var(--muted); font-style: italic; }
 .dl-legend { display: inline-flex; align-items: center; gap: 4px; color: var(--muted); margin-left: auto; }
+
+/* ---------- 화면 진입 연출 (한 번만, 300ms 캐릭터 · 800ms 막대) ---------- */
+.buddy { transition: opacity .3s ease-out, transform .3s cubic-bezier(.3, 1.4, .5, 1); }
+.dist-bar, .gauge-fill { transform-origin: left center; transition: transform .8s cubic-bezier(.2, .8, .2, 1); }
+.pre-enter .buddy { opacity: 0; transform: translateY(8px) scale(.85); }
+.pre-enter .dist-bar, .pre-enter .gauge-fill { transform: scaleX(0); }
+@media (prefers-reduced-motion: reduce) {
+  .buddy, .dist-bar, .gauge-fill { transition: none !important; }
+  .pre-enter .buddy, .pre-enter .dist-bar, .pre-enter .gauge-fill { opacity: 1; transform: none; }
+}

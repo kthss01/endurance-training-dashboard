@@ -485,6 +485,38 @@
     }
   }
 
+  // 화면 진입 연출: 섹션이 처음 보일 때 한 번만 캐릭터가 톡 튀어나오고 막대·게이지가 차오르며 숫자가 올라간다.
+  // 움직임 줄이기 설정이면 아무것도 하지 않아 처음부터 최종 상태가 보인다.
+  function setupEntrance() {
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches || !('IntersectionObserver' in window)) return;
+    const sections = document.querySelectorAll('section.card');
+    sections.forEach((sec) => {
+      sec.classList.add('pre-enter');
+      sec.querySelectorAll('.buddy').forEach((b, i) => { b.style.transitionDelay = `${Math.min(i, 12) * 35}ms`; });
+    });
+    const countUp = (el) => {
+      const target = Number(el.textContent);
+      if (!Number.isFinite(target)) return;
+      const digits = (el.textContent.split('.')[1] || '').length;
+      const t0 = performance.now(), dur = 800;
+      const step = (now) => {
+        const k = Math.min(1, (now - t0) / dur);
+        el.textContent = (target * (1 - Math.pow(1 - k, 3))).toFixed(digits);
+        if (k < 1) requestAnimationFrame(step);
+      };
+      requestAnimationFrame(step);
+    };
+    const io = new IntersectionObserver((entries) => entries.forEach((en) => {
+      if (!en.isIntersecting) return;
+      io.unobserve(en.target);
+      en.target.classList.remove('pre-enter');
+      en.target.querySelectorAll('.gauge-value strong, .dist-n').forEach(countUp);
+      // 진입이 끝나면 지연값을 지워 요일 전환 등 이후 갱신에 영향이 없게 한다
+      setTimeout(() => en.target.querySelectorAll('.buddy').forEach((b) => { b.style.transitionDelay = ''; }), 1200);
+    }), { threshold: 0.15 });
+    sections.forEach((sec) => io.observe(sec));
+  }
+
   renderSheet();
   renderDayTabs();
   renderWeek();
@@ -493,4 +525,5 @@
   renderSummary();
   setupTooltip();
   setupInteractions();
+  setupEntrance();
 })();
