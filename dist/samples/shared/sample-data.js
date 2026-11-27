@@ -239,8 +239,9 @@ window.SAMPLE = {
   const done = S.workouts.filter(w => w.attendance === '참석');
   const sum = (sport, key) => Math.round(done.filter(w => w.sport === sport).reduce((a, w) => a + (w[key] || 0), 0) * 100) / 100;
   const sleeps = S.sleep.filter(s => s.actualMin != null);
-  // 후보(candidate) 세션은 계획 수에서 제외, 실제로 한 후보는 완료 수에 포함
-  const planned = S.plan.filter(p => p.kind !== 'candidate').length;
+  // 후보(candidate) 세션은 실제로 했을 때만 계획 수에 포함(안 한 후보는 미실행이 아님)
+  const doneIds = new Set(done.map(w => w.id));
+  const planned = S.plan.filter(p => p.kind !== 'candidate' || doneIds.has(p.workoutId)).length;
   S.history.push({
     weekStart: S.week.start,
     swimMin: sum('swim', 'deviceMin'), bikeMin: sum('bike', 'deviceMin'), runMin: sum('run', 'deviceMin'), otherMin: sum('other', 'deviceMin'),
