@@ -14,9 +14,17 @@
     #report { overflow-wrap: anywhere; }
     #report p { white-space: pre-wrap; }
     #report .card { background: var(--bg, #f2f7f3); }
-    #report .card:first-child, #report .card:last-child { grid-column: 1 / -1; }
+    #report .report-wide { grid-column: 1 / -1; }
+    .weekend-ring-layout { display: flex; gap: 1.25rem; align-items: center; flex-wrap: wrap; }
+    .weekend-ring { width: 8rem; aspect-ratio: 1; border-radius: 50%; display: grid; place-items: center; }
+    .weekend-ring strong { width: 74%; aspect-ratio: 1; border-radius: 50%; background: var(--surface, white); display: grid; place-items: center; }
+    .weekend-legend, .weekend-timeline, .weekend-review-list { padding-left: 1.25rem; }
+    .weekend-legend li::marker { color: var(--sport-color); }
+    .weekend-timeline { border-left: 2px solid var(--mint, #2fbf97); list-style: none; }
+    .weekend-timeline li, .weekend-review-list li { margin-block: .65rem; }
+    .weekend-bar { display: flex; height: .85rem; overflow: hidden; border-radius: 1rem; background: var(--surface, white); }
   </style>
-  <script type="module" src="./detail.js?v=4"></script>
+  <script type="module" src="./detail.js?v=5"></script>
 </head>
 <body>
   <main>

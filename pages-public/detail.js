@@ -67,20 +67,123 @@ function clearReport() {
   report.hidden = true;
 }
 
+function element(tag, text, className) {
+  const node = document.createElement(tag);
+  if (text) node.textContent = text;
+  if (className) node.className = className;
+  return node;
+}
+
+function duration(value) {
+  return value.split(':').reduce((seconds, part) => seconds * 60 + Number(part), 0);
+}
+
+function timeLabel(seconds) {
+  return [Math.floor(seconds / 60), seconds % 60].map((n, i) =>
+    i ? String(n).padStart(2, '0') : n).join(':');
+}
+
+function workoutCharts(days) {
+  const sports = [
+    { label: '러닝', color: 'var(--run, #bc542c)', pattern: /Zwift 러닝 .*? · (\d+:\d+:\d+)/ },
+    { label: '수영', color: 'var(--swim, #237bb3)', pattern: /수영 · [\d,]+m · (\d+:\d+:\d+)/ },
+    { label: '요가', color: 'var(--other, #80609a)', pattern: /요가 · (\d+)분/, unit: 60 },
+  ];
+  const daily = days.map(({ label, lines }) => ({
+    label,
+    values: sports.map(({ pattern, unit }) => lines.reduce((sum, line) => {
+      const value = line.match(pattern)?.[1];
+      return sum + (value ? duration(value) * (unit ?? 1) : 0);
+    }, 0)),
+  }));
+  const totals = sports.map((_, i) => daily.reduce((sum, day) => sum + day.values[i], 0));
+  const total = totals.reduce((sum, value) => sum + value, 0);
+  if (!total) return [];
+
+  const overview = element('article', '', 'card ring-card');
+  overview.append(element('h3', '종목별 운동 시간'));
+  const layout = element('div', '', 'weekend-ring-layout');
+  const ring = element('div', '', 'weekend-ring');
+  const active = sports.flatMap((sport, i) => totals[i] ? [{ ...sport, seconds: totals[i] }] : []);
+  let start = 0;
+  ring.style.background = `conic-gradient(${active.map(({ color, seconds }) => {
+    const end = start + 100 * seconds / total;
+    const stop = `${color} ${start}% ${end}%`;
+    start = end;
+    return stop;
+  }).join(',')})`;
+  ring.append(element('strong', timeLabel(total)));
+  ring.setAttribute('aria-hidden', 'true');
+  const legend = element('ul', '', 'weekend-legend');
+  for (const { label, color, seconds } of active) {
+    const entry = element('li', `${label} · ${timeLabel(seconds)}`);
+    entry.style.setProperty('--sport-color', color);
+    legend.append(entry);
+  }
+  layout.append(ring, legend);
+  overview.append(layout);
+
+  const chart = element('article', '', 'card');
+  chart.append(element('h3', '날짜별 운동 시간'));
+  const max = Math.max(...daily.map(day => day.values.reduce((sum, value) => sum + value, 0)));
+  for (const { label, values } of daily) {
+    const sum = values.reduce((acc, value) => acc + value, 0);
+    chart.append(element('p', `${label} · ${timeLabel(sum)}`));
+    const bar = element('div', '', 'weekend-bar');
+    bar.setAttribute('aria-hidden', 'true');
+    values.forEach((value, i) => {
+      if (!value) return;
+      const segment = element('span');
+      segment.style.width = `${100 * value / max}%`;
+      segment.style.background = sports[i].color;
+      bar.append(segment);
+    });
+    chart.append(bar);
+  }
+  chart.append(element('p', '확인 범위는 이번 주말 2일입니다. 이동 시간은 별도이며, 4주 추세는 실제 기록이 쌓이면 비교할 수 있습니다.', 'sub'));
+  return [overview, chart];
+}
+
 function renderReport(body) {
   const cards = [];
+  const days = [];
+  const meals = element('article', '', 'card report-wide');
+  meals.append(element('h3', '식단 기록'));
   let card;
+  let day;
+  let list;
   for (const line of body.trim().split(/\r?\n/)) {
-    if (!card || line.startsWith('## ')) {
-      card = document.createElement('article');
-      card.className = 'card';
+    const heading = line.startsWith('## ');
+    if (!card || heading) {
+      card = element('article', '', 'card');
       cards.push(card);
+      const label = line.slice(3);
+      day = /^\d+월 \d+일/.test(label) ? { label, lines: [] } : null;
+      if (day) days.push(day);
+      else card.classList.add('report-wide');
+      list = null;
     }
     if (!line.trim()) continue;
-    const content = document.createElement(line.startsWith('## ') ? 'h3' : 'p');
-    content.textContent = line.startsWith('## ') ? line.slice(3) : line;
-    card.append(content);
+    if (day && /^• 식사[:：]/.test(line)) {
+      meals.append(element('h4', day.label), element('p', line.replace(/^• 식사[:：]\s*/, '')));
+      continue;
+    }
+    if (line.startsWith('• ')) {
+      if (!list) {
+        list = element('ul', '', day ? 'weekend-timeline' : 'weekend-review-list');
+        card.append(list);
+      }
+      day?.lines.push(line);
+      list.append(element('li', line.slice(2)));
+    } else {
+      list = null;
+      card.append(element(heading ? 'h3' : 'p', heading ? line.slice(3) : line));
+    }
   }
+  const charts = workoutCharts(days);
+  const review = cards.findIndex(card => card.firstChild?.textContent.startsWith('주말 검토'));
+  if (meals.children.length > 1) cards.splice(review < 0 ? cards.length : review, 0, meals);
+  cards.splice(1, 0, ...charts);
   report.replaceChildren(...cards);
   report.hidden = false;
 }
