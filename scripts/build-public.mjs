@@ -19,4 +19,6 @@ if (config !== null && (typeof config !== 'object' || Array.isArray(config) ||
 
 await mkdir(output);
 for (const name of allowed) await copyFile(new URL(name, source), new URL(name, output));
+await copyFile(new URL('../dist/samples/shared/tokens.css', import.meta.url), new URL('tokens.css', output));
+await copyFile(new URL('../dist/samples/dashboard/styles.css', import.meta.url), new URL('dashboard.css', output));
 await writeFile(new URL('firebase-config.json', output), JSON.stringify(config));

@@ -67,6 +67,24 @@ function clearReport() {
   report.hidden = true;
 }
 
+function renderReport(body) {
+  const cards = [];
+  let card;
+  for (const line of body.trim().split(/\r?\n/)) {
+    if (!card || line.startsWith('## ')) {
+      card = document.createElement('article');
+      card.className = 'card';
+      cards.push(card);
+    }
+    if (!line.trim()) continue;
+    const content = document.createElement(line.startsWith('## ') ? 'h3' : 'p');
+    content.textContent = line.startsWith('## ') ? line.slice(3) : line;
+    card.append(content);
+  }
+  report.replaceChildren(...cards);
+  report.hidden = false;
+}
+
 async function initialize() {
   const response = await fetch('./firebase-config.json', { cache: 'no-store' });
   if (!response.ok) throw new Error();
@@ -159,8 +177,7 @@ async function initialize() {
       if (auth.currentUser !== user) return;
       const body = snapshot.data()?.body;
       if (typeof body === 'string' && body.trim()) {
-        report.textContent = body;
-        report.hidden = false;
+        renderReport(body);
         status.textContent = '';
       } else {
         status.textContent = '등록된 상세 기록이 없습니다.';

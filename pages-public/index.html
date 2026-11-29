@@ -4,31 +4,34 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>운동 대시보드</title>
+  <link rel="stylesheet" href="./tokens.css">
+  <link rel="stylesheet" href="./dashboard.css">
   <style>
-    body { margin: 0; background: #f2f7f3; color: #17392e; font: 1rem/1.6 system-ui, sans-serif; }
-    main { max-width: 48rem; margin: 3rem auto; padding: 0 1rem; }
-    section { background: white; padding: 1.5rem; margin: 1rem 0; border-radius: 1rem; }
-    h2 { margin-top: 0; }
-    button { background: #174b3b; color: white; border: 0; border-radius: .5rem; padding: .65rem 1rem; font: inherit; cursor: pointer; }
+    main { max-width: 72rem; margin-inline: auto; }
+    [hidden] { display: none !important; }
+    button { background: var(--ink, #174b3b); color: white; border: 0; border-radius: .5rem; padding: .65rem 1rem; font: inherit; cursor: pointer; }
     button:disabled { opacity: .6; cursor: default; }
-    #report { white-space: pre-wrap; overflow-wrap: anywhere; }
+    #report { overflow-wrap: anywhere; }
+    #report p { white-space: pre-wrap; }
+    #report .card { background: var(--bg, #f2f7f3); }
+    #report .card:first-child, #report .card:last-child { grid-column: 1 / -1; }
   </style>
-  <script type="module" src="./detail.js?v=3"></script>
+  <script type="module" src="./detail.js?v=4"></script>
 </head>
 <body>
   <main>
-    <h1>운동 대시보드</h1>
-    <section aria-labelledby="public-title">
+    <header class="topbar"><div class="title-block"><p class="eyebrow">지구력 훈련 · 한국 시각</p><h1>운동 대시보드</h1></div></header>
+    <section class="card" aria-labelledby="public-title">
       <h2 id="public-title">공개 운동 요약</h2>
       <p id="public-status">공개 승인된 훈련 요약이 아직 없습니다.</p>
       <ul id="public-summary" hidden></ul>
     </section>
-    <section aria-labelledby="private-title">
+    <section class="card" aria-labelledby="private-title">
       <h2 id="private-title">내 상세 기록</h2>
       <button id="login" type="button" disabled>Google로 로그인</button>
       <button id="logout" type="button" hidden>로그아웃</button>
       <p id="status" role="status">로그인 설정을 확인하는 중입니다.</p>
-      <div id="report" hidden></div>
+      <div id="report" class="grid-2 hero" hidden></div>
       <details id="sharing" hidden>
         <summary>공개 설정</summary>
         <p>공개할 항목을 선택하고 요약값을 입력하세요. 선택을 해제한 항목은 저장할 때 공개 데이터에서 제거됩니다.</p>
