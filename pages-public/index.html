@@ -7,39 +7,72 @@
   <link rel="stylesheet" href="./tokens.css">
   <link rel="stylesheet" href="./dashboard.css">
   <style>
-    main { max-width: 72rem; margin-inline: auto; }
+    .login-screen { min-height: 100svh; display: grid; place-items: center; padding: 1.5rem; }
+    .login-screen .card { width: min(100%, 28rem); padding: clamp(1.5rem, 5vw, 2.75rem); }
+    .login-screen .brand-mark { margin-bottom: 1.25rem; }
+    .login-screen button { width: 100%; }
+    .dashboard h1:focus { outline: none; }
+    .dashboard [id] { scroll-margin-top: 1.5rem; }
+    .dashboard .topbar { align-items: center; flex-wrap: wrap; }
+    .dashboard .topbar .title-block { flex: 1; }
+    .dashboard .dashboard-nav { display: grid; gap: 4px; }
+    .dashboard .menu-button { padding: 0; }
+    @media (max-width: 900px) {
+      .dashboard .sidebar:not(.open) { visibility: hidden; }
+    }
     [hidden] { display: none !important; }
     button { background: var(--ink, #174b3b); color: white; border: 0; border-radius: .5rem; padding: .65rem 1rem; font: inherit; cursor: pointer; }
     button:disabled { opacity: .6; cursor: default; }
     #report { overflow-wrap: anywhere; }
     #report p { white-space: pre-wrap; }
-    #report .card { background: var(--bg, #f2f7f3); }
     #report .report-wide { grid-column: 1 / -1; }
+    #report .anim.in { animation: dashboard-enter .45s var(--ease, ease) both; }
+    @keyframes dashboard-enter { from { opacity: 0; transform: translateY(8px); } }
     .weekend-ring-layout { display: flex; gap: 1.25rem; align-items: center; flex-wrap: wrap; }
     .weekend-ring { width: 8rem; aspect-ratio: 1; border-radius: 50%; display: grid; place-items: center; }
+    .anim.in .weekend-ring { animation: ring-enter .75s var(--ease, ease) both; }
+    @keyframes ring-enter { from { transform: scale(.88) rotate(-12deg); opacity: 0; } }
     .weekend-ring strong { width: 74%; aspect-ratio: 1; border-radius: 50%; background: var(--surface, white); display: grid; place-items: center; }
     .weekend-legend, .weekend-timeline, .weekend-review-list { padding-left: 1.25rem; }
     .weekend-legend li::marker { color: var(--sport-color); }
     .weekend-timeline { border-left: 2px solid var(--mint, #2fbf97); list-style: none; }
     .weekend-timeline li, .weekend-review-list li { margin-block: .65rem; }
-    .weekend-bar { display: flex; height: .85rem; overflow: hidden; border-radius: 1rem; background: var(--surface, white); }
   </style>
-  <script type="module" src="./detail.js?v=5"></script>
+  <script type="module" src="./detail.js?v=6"></script>
 </head>
 <body>
-  <main>
-    <header class="topbar"><div class="title-block"><p class="eyebrow">지구력 훈련 · 한국 시각</p><h1>운동 대시보드</h1></div></header>
-    <section class="card" aria-labelledby="public-title">
+  <section id="login-screen" class="login-screen" aria-labelledby="login-title">
+    <div class="card">
+      <span class="brand-mark" aria-hidden="true">E</span>
+      <h1 id="login-title">운동 대시보드</h1>
+      <button id="login" type="button" disabled>Google로 로그인</button>
+      <p id="status" role="status">로그인 설정을 확인하는 중입니다.</p>
+    </div>
+  </section>
+  <div id="dashboard" class="dashboard" hidden>
+    <aside id="dashboard-sidebar" class="sidebar">
+      <a class="brand" href="#dashboard-top"><span class="brand-mark">E</span> ENDURANCE</a>
+      <nav class="dashboard-nav" aria-label="대시보드 탐색">
+        <a class="nav-link active" href="#dashboard-top">개요</a>
+        <a class="nav-link" href="#workout-charts" hidden>훈련 분석</a>
+        <a class="nav-link" href="#daily-records" hidden>일간 타임라인</a>
+        <a class="nav-link" href="#meal-records" hidden>식단</a>
+        <a class="nav-link" href="#weekend-review" hidden>주말 검토</a>
+        <a class="nav-link" href="#public-title">공개 요약</a>
+      </nav>
+    </aside>
+    <main id="dashboard-top">
+      <header class="topbar">
+        <button id="menu-button" class="menu-button" type="button" aria-label="메뉴 열기" aria-controls="dashboard-sidebar" aria-expanded="false">☰</button>
+        <div class="title-block"><p class="eyebrow">개인 훈련 · 한국 시각</p><h1 id="dashboard-title" tabindex="-1">훈련 대시보드</h1></div>
+        <button id="logout" type="button">로그아웃</button>
+      </header>
+      <p id="dashboard-status" role="status" hidden></p>
+      <div id="report" class="grid-2 hero" hidden></div>
+      <section class="card" aria-labelledby="public-title">
       <h2 id="public-title">공개 운동 요약</h2>
       <p id="public-status">공개 승인된 훈련 요약이 아직 없습니다.</p>
       <ul id="public-summary" hidden></ul>
-    </section>
-    <section class="card" aria-labelledby="private-title">
-      <h2 id="private-title">내 상세 기록</h2>
-      <button id="login" type="button" disabled>Google로 로그인</button>
-      <button id="logout" type="button" hidden>로그아웃</button>
-      <p id="status" role="status">로그인 설정을 확인하는 중입니다.</p>
-      <div id="report" class="grid-2 hero" hidden></div>
       <details id="sharing" hidden>
         <summary>공개 설정</summary>
         <p>공개할 항목을 선택하고 요약값을 입력하세요. 선택을 해제한 항목은 저장할 때 공개 데이터에서 제거됩니다.</p>
@@ -53,7 +86,8 @@
         </div>
         <p id="sharing-status" role="status"></p>
       </details>
-    </section>
-  </main>
+      </section>
+    </main>
+  </div>
 </body>
 </html>

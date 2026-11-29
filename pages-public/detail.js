@@ -2,6 +2,41 @@ const login = document.querySelector('#login');
 const logout = document.querySelector('#logout');
 const status = document.querySelector('#status');
 const report = document.querySelector('#report');
+const loginScreen = document.querySelector('#login-screen');
+const dashboard = document.querySelector('#dashboard');
+const dashboardStatus = document.querySelector('#dashboard-status');
+const sidebar = document.querySelector('#dashboard-sidebar');
+const menuButton = document.querySelector('#menu-button');
+const navLinks = [...sidebar.querySelectorAll('.nav-link')];
+
+function setMenu(open) {
+  sidebar.classList.toggle('open', open);
+  menuButton.setAttribute('aria-expanded', String(open));
+  menuButton.setAttribute('aria-label', open ? '메뉴 닫기' : '메뉴 열기');
+}
+
+menuButton.addEventListener('click', () => setMenu(!sidebar.classList.contains('open')));
+sidebar.addEventListener('keydown', event => {
+  if (event.key === 'Escape') {
+    setMenu(false);
+    menuButton.focus();
+  }
+});
+navLinks.forEach(link => link.addEventListener('click', () => {
+  navLinks.forEach(item => item.classList.toggle('active', item === link));
+  setMenu(false);
+}));
+
+function showDashboard(show, message = '') {
+  loginScreen.hidden = show;
+  dashboard.hidden = !show;
+  dashboardStatus.textContent = message;
+  dashboardStatus.hidden = !message;
+  if (!show) {
+    setMenu(false);
+    navLinks.forEach((link, index) => link.classList.toggle('active', index === 0));
+  }
+}
 const publicSummary = document.querySelector('#public-summary');
 const publicStatus = document.querySelector('#public-status');
 const sharing = document.querySelector('#sharing');
@@ -101,6 +136,7 @@ function workoutCharts(days) {
   if (!total) return [];
 
   const overview = element('article', '', 'card ring-card');
+  overview.id = 'workout-charts';
   overview.append(element('h3', '종목별 운동 시간'));
   const layout = element('div', '', 'weekend-ring-layout');
   const ring = element('div', '', 'weekend-ring');
@@ -129,15 +165,18 @@ function workoutCharts(days) {
   for (const { label, values } of daily) {
     const sum = values.reduce((acc, value) => acc + value, 0);
     chart.append(element('p', `${label} · ${timeLabel(sum)}`));
-    const bar = element('div', '', 'weekend-bar');
+    const bar = element('div', '', 'dbar');
+    const fill = element('div', '', 'lay');
+    fill.style.setProperty('--w', '100%');
     bar.setAttribute('aria-hidden', 'true');
     values.forEach((value, i) => {
       if (!value) return;
-      const segment = element('span');
+      const segment = element('i');
       segment.style.width = `${100 * value / max}%`;
       segment.style.background = sports[i].color;
-      bar.append(segment);
+      fill.append(segment);
     });
+    bar.append(fill);
     chart.append(bar);
   }
   chart.append(element('p', '확인 범위는 이번 주말 2일입니다. 이동 시간은 별도이며, 4주 추세는 실제 기록이 쌓이면 비교할 수 있습니다.', 'sub'));
@@ -148,6 +187,7 @@ function renderReport(body) {
   const cards = [];
   const days = [];
   const meals = element('article', '', 'card report-wide');
+  meals.id = 'meal-records';
   meals.append(element('h3', '식단 기록'));
   let card;
   let day;
@@ -159,7 +199,10 @@ function renderReport(body) {
       cards.push(card);
       const label = line.slice(3);
       day = /^\d+월 \d+일/.test(label) ? { label, lines: [] } : null;
-      if (day) days.push(day);
+      if (day) {
+        if (days.length === 0) card.id = 'daily-records';
+        days.push(day);
+      }
       else card.classList.add('report-wide');
       list = null;
     }
@@ -182,10 +225,18 @@ function renderReport(body) {
   }
   const charts = workoutCharts(days);
   const review = cards.findIndex(card => card.firstChild?.textContent.startsWith('주말 검토'));
+  if (review >= 0) cards[review].id = 'weekend-review';
   if (meals.children.length > 1) cards.splice(review < 0 ? cards.length : review, 0, meals);
   cards.splice(1, 0, ...charts);
   report.replaceChildren(...cards);
+  cards.forEach(card => card.classList.add('anim'));
+  navLinks.forEach(link => {
+    link.hidden = !document.getElementById(link.hash.slice(1));
+  });
   report.hidden = false;
+  requestAnimationFrame(() => requestAnimationFrame(() => {
+    cards.forEach(card => card.classList.add('in'));
+  }));
 }
 
 async function initialize() {
@@ -260,6 +311,7 @@ async function initialize() {
 
   authSdk.onAuthStateChanged(auth, async user => {
     clearReport();
+    showDashboard(false);
     sharing.hidden = true;
     sharing.open = false;
     fields.replaceChildren();
@@ -267,9 +319,7 @@ async function initialize() {
     pending = null;
     preview.hidden = true;
     owner = null;
-    login.hidden = Boolean(user);
-    login.disabled = false;
-    logout.hidden = !user;
+    login.disabled = Boolean(user);
     if (!user) {
       status.textContent = '상세 기록을 보려면 로그인하세요.';
       return;
@@ -279,11 +329,12 @@ async function initialize() {
       const snapshot = await dbSdk.getDocFromServer(dbSdk.doc(db, 'privateDashboard', 'latest'));
       if (auth.currentUser !== user) return;
       const body = snapshot.data()?.body;
+      showDashboard(true, typeof body === 'string' && body.trim() ? '' : '등록된 상세 기록이 없습니다.');
+      document.querySelector('#dashboard-title').focus();
       if (typeof body === 'string' && body.trim()) {
         renderReport(body);
-        status.textContent = '';
       } else {
-        status.textContent = '등록된 상세 기록이 없습니다.';
+        navLinks.forEach(link => { link.hidden = !document.getElementById(link.hash.slice(1)); });
       }
       try {
         const publicSnapshot = await dbSdk.getDocFromServer(publicRef);
@@ -292,13 +343,22 @@ async function initialize() {
         owner = user;
         sharing.hidden = false;
       } catch {
-        if (auth.currentUser === user) status.textContent = '공개 설정을 불러오지 못했습니다.';
+        if (auth.currentUser === user) {
+          dashboardStatus.textContent = '공개 설정을 불러오지 못했습니다.';
+          dashboardStatus.hidden = false;
+        }
       }
     } catch (error) {
       if (auth.currentUser !== user) return;
       status.textContent = error.code === 'permission-denied'
         ? '이 계정에는 상세 기록 열람 권한이 없습니다.'
         : '상세 기록을 불러오지 못했습니다.';
+      const message = status.textContent;
+      await authSdk.signOut(auth).catch(() => {});
+      if (!auth.currentUser || auth.currentUser === user) {
+        login.disabled = false;
+        status.textContent = message;
+      }
     }
   });
 
@@ -313,6 +373,7 @@ async function initialize() {
   });
   logout.addEventListener('click', async () => {
     clearReport();
+    showDashboard(false);
     try {
       await authSdk.signOut(auth);
     } catch {
