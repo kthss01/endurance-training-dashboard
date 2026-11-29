@@ -2,6 +2,65 @@ const login = document.querySelector('#login');
 const logout = document.querySelector('#logout');
 const status = document.querySelector('#status');
 const report = document.querySelector('#report');
+const publicSummary = document.querySelector('#public-summary');
+const publicStatus = document.querySelector('#public-status');
+const sharing = document.querySelector('#sharing');
+const form = document.querySelector('#sharing-form');
+const fields = document.querySelector('#sharing-fields');
+const preview = document.querySelector('#sharing-preview');
+const previewText = document.querySelector('#preview-text');
+const publish = document.querySelector('#publish');
+const sharingStatus = document.querySelector('#sharing-status');
+const metrics = [
+  ['sessions', '운동 횟수', '회', 10000, '1'],
+  ['swimKm', '수영 거리', 'km', 1000000, 'any'],
+  ['bikeKm', '자전거 거리', 'km', 1000000, 'any'],
+  ['runKm', '러닝 거리', 'km', 1000000, 'any'],
+  ['minutes', '총 운동 시간', '분', 1000000, 'any'],
+];
+
+function summaryLines(data) {
+  return metrics.flatMap(([key, label, unit]) =>
+    Number.isFinite(data[key]) ? [`${label} ${data[key]}${unit}`] : []);
+}
+
+function renderPublic(data) {
+  const lines = summaryLines(data);
+  publicSummary.replaceChildren(...lines.map(line => {
+    const item = document.createElement('li');
+    item.textContent = line;
+    return item;
+  }));
+  publicSummary.hidden = lines.length === 0;
+  publicStatus.hidden = lines.length > 0;
+  publicStatus.textContent = '공개 승인된 훈련 요약이 아직 없습니다.';
+}
+
+function populateFields(data) {
+  fields.replaceChildren();
+  for (const [key, name, unit, max, step] of metrics) {
+    const row = document.createElement('p');
+    const label = document.createElement('label');
+    const selected = document.createElement('input');
+    selected.type = 'checkbox';
+    selected.name = key + '-selected';
+    selected.checked = Number.isFinite(data[key]);
+    label.append(selected, ' ' + name);
+    const value = document.createElement('input');
+    value.type = 'number';
+    value.name = key;
+    value.min = '0';
+    value.max = String(max);
+    value.step = step;
+    value.required = true;
+    value.value = selected.checked ? String(data[key]) : '';
+    value.disabled = !selected.checked;
+    value.setAttribute('aria-label', `${name} (${unit})`);
+    selected.addEventListener('change', () => { value.disabled = !selected.checked; });
+    row.append(label, ' ', value, ' ' + unit);
+    fields.append(row);
+  }
+}
 
 function clearReport() {
   report.textContent = '';
@@ -29,9 +88,64 @@ async function initialize() {
     popupRedirectResolver: authSdk.browserPopupRedirectResolver,
   });
   const db = dbSdk.getFirestore(app);
+  const publicRef = dbSdk.doc(db, 'publicDashboard', 'summary');
+  let pending = null;
+  let saving = false;
+  let owner = null;
+
+  dbSdk.onSnapshot(publicRef, snapshot => {
+    renderPublic(snapshot.data() ?? {});
+  }, () => {
+    publicStatus.textContent = '공개 운동 요약을 불러오지 못했습니다.';
+  });
+
+  form.addEventListener('input', () => {
+    pending = null;
+    preview.hidden = true;
+  });
+  form.addEventListener('submit', event => {
+    event.preventDefault();
+    if (saving || !owner || auth.currentUser !== owner) return;
+    const values = new FormData(form);
+    pending = Object.fromEntries(metrics.filter(([key]) => values.has(key + '-selected'))
+      .map(([key]) => [key, Number(values.get(key))]));
+    const lines = summaryLines(pending);
+    previewText.textContent = lines.length ? lines.join(' · ') : '공개 항목을 모두 내립니다.';
+    preview.hidden = false;
+    sharingStatus.textContent = '';
+  });
+  publish.addEventListener('click', async () => {
+    if (!pending || saving || !owner || auth.currentUser !== owner) return;
+    const user = owner;
+    const data = pending;
+    saving = true;
+    publish.disabled = true;
+    fields.inert = true;
+    try {
+      await dbSdk.setDoc(publicRef, data);
+      if (auth.currentUser !== user) return;
+      renderPublic(data);
+      pending = null;
+      preview.hidden = true;
+      sharingStatus.textContent = '공개 설정을 저장했습니다.';
+    } catch {
+      if (auth.currentUser === user) sharingStatus.textContent = '공개 설정을 저장하지 못했습니다.';
+    } finally {
+      saving = false;
+      publish.disabled = false;
+      fields.inert = false;
+    }
+  });
 
   authSdk.onAuthStateChanged(auth, async user => {
     clearReport();
+    sharing.hidden = true;
+    sharing.open = false;
+    fields.replaceChildren();
+    sharingStatus.textContent = '';
+    pending = null;
+    preview.hidden = true;
+    owner = null;
     login.hidden = Boolean(user);
     login.disabled = false;
     logout.hidden = !user;
@@ -50,6 +164,15 @@ async function initialize() {
         status.textContent = '';
       } else {
         status.textContent = '등록된 상세 기록이 없습니다.';
+      }
+      try {
+        const publicSnapshot = await dbSdk.getDocFromServer(publicRef);
+        if (auth.currentUser !== user) return;
+        populateFields(publicSnapshot.data() ?? {});
+        owner = user;
+        sharing.hidden = false;
+      } catch {
+        if (auth.currentUser === user) status.textContent = '공개 설정을 불러오지 못했습니다.';
       }
     } catch (error) {
       if (auth.currentUser !== user) return;

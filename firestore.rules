@@ -1,10 +1,30 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    match /privateDashboard/latest {
-      allow get: if request.auth != null
+    function isOwner() {
+      return request.auth != null
         && request.auth.token.firebase.sign_in_provider == 'google.com'
         && request.auth.uid == get(/databases/$(database)/documents/access/dashboard).data.ownerUid;
+    }
+
+    match /privateDashboard/latest {
+      allow get: if isOwner();
+    }
+
+    match /publicDashboard/summary {
+      allow get: if true;
+      allow create, update: if isOwner()
+        && request.resource.data.keys().hasOnly(['sessions', 'swimKm', 'bikeKm', 'runKm', 'minutes'])
+        && request.resource.data.get('sessions', 0) is int
+        && request.resource.data.get('sessions', 0) >= 0
+        && request.resource.data.get('sessions', 0) <= 10000
+        && validNumber('swimKm') && validNumber('bikeKm')
+        && validNumber('runKm') && validNumber('minutes');
+
+      function validNumber(key) {
+        let value = request.resource.data.get(key, 0);
+        return value is number && value >= 0 && value <= 1000000;
+      }
     }
   }
 }
