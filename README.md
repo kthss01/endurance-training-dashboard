@@ -40,3 +40,5 @@ npx serve dist
 - [docs/WORKFLOW.md](docs/WORKFLOW.md) — 기록 원칙과 주말 리뷰 절차
 - [docs/DESIGN.md](docs/DESIGN.md) — 민트 테마, 기록 시각화, 종목별 애니메이션, 식단 캐릭터 디자인 방향(초안)
 - [docs/WEEKLY_REVIEW.md](docs/WEEKLY_REVIEW.md) — 주간 분석 화면 기획(초안, 구현 예정)
+- [docs/RACE_INTEGRATION.md](docs/RACE_INTEGRATION.md) — 대회 문서와 통합 운동 계획·회복·대시보드 연결 검토안
+- [docs/STRAVA_REVIEW.md](docs/STRAVA_REVIEW.md) — Strava 주간 검토 자동화 설정과 운영 방법
