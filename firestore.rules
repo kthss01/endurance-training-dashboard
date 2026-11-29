@@ -1,0 +1,10 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /privateDashboard/latest {
+      allow get: if request.auth != null
+        && request.auth.token.firebase.sign_in_provider == 'google.com'
+        && request.auth.uid == get(/databases/$(database)/documents/access/dashboard).data.ownerUid;
+    }
+  }
+}

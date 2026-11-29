@@ -10,27 +10,30 @@
 
 > GitHub 저장소의 Settings → Pages에서 Source를 **GitHub Actions**로 선택하면 위 주소에 배포됩니다.
 
-현재 버전은 개인 기록을 포함하지 않는 합성 데이터 기반의 정적 프로토타입입니다. 월요일부터 일요일까지를 한 주로 보고 기본 시간대는 `Asia/Seoul`입니다. 실제 기록 연결 전까지 화면의 수치와 저장 버튼은 예시이며 외부 문서에 기록하지 않습니다.
+공개 승인된 운동 요약이 있으면 첫 화면에 표시합니다. 상세 기록은 같은 주소에서 소유자 Google 계정으로 로그인해 조회합니다. Firebase 설정 전에는 상세 로그인이 비활성화됩니다.
 
 ## 실행
 
-별도 설치나 빌드 없이 `dist/index.html`을 브라우저에서 열 수 있습니다. 로컬 서버로 확인하려면 다음처럼 실행합니다.
+공개 화면을 로컬 서버로 확인하려면 다음처럼 실행합니다.
 
 ```powershell
-npx serve dist
+node scripts/build-public.mjs
+npx serve .pages-output
 ```
 
 ## GitHub Pages 배포
 
-`main` 브랜치에 푸시하면 [`.github/workflows/pages.yml`](.github/workflows/pages.yml)이 `dist/` 폴더를 GitHub Pages에 배포합니다. Actions 실행이 끝난 뒤 위의 **바로 보기** 링크에서 확인할 수 있습니다.
+`main` 브랜치에 푸시하면 [`.github/workflows/pages.yml`](.github/workflows/pages.yml)이 공개 전용 폴더에서 허용 목록의 파일만 골라 배포합니다. 운동 요약은 공개 승인을 받은 값만 `pages-public/index.html`에 반영합니다.
 
-## 포함된 화면
+## 상세 기록 연결
 
-- 이번 주 계획과 실제 운동 비교
-- 수영·자전거·러닝의 시간, 횟수, 최근 4주 추세
-- 수면과 식사·훈련 보급 메모
-- 주말 리뷰와 다음 주 조정안
-- 2027년 목표 대회 일정
+1. 전용 Firebase 프로젝트에서 웹 앱을 등록하고 Authentication의 Google 로그인을 켭니다. 승인된 도메인에 `kthss01.github.io`를 추가합니다.
+2. Cloud Firestore를 프로덕션 모드로 만들고 [firestore.rules](firestore.rules)의 규칙을 게시합니다.
+3. Firebase 웹 설정의 `apiKey`, `authDomain`, `projectId`, `appId`만 JSON으로 GitHub Actions 저장소 변수 `FIREBASE_WEB_CONFIG`에 등록하고 Pages 워크플로를 다시 실행합니다.
+4. 배포 화면에서 소유자 Google 계정으로 로그인한 뒤 Firebase Authentication에서 해당 계정의 UID를 확인합니다. Firestore 콘솔에서 `access/dashboard` 문서의 문자열 `ownerUid`에 그 UID를 입력합니다.
+5. `privateDashboard/latest` 문서의 문자열 `body`에 테스트 문구를 넣고 소유자만 볼 수 있는지 확인합니다. 로그아웃 상태 및 다른 Google 계정에서 조회가 거부되는지 확인한 후 실제 상세 기록을 입력합니다.
+
+상세 기록은 콘솔에서 관리하며 외부 기록 원본과 자동 동기화하지 않습니다. 과거 공개 파일은 현재 배포에서 제외해도 Git 이력, 외부 포크나 캐시에 남을 수 있습니다.
 
 앞으로의 기록 저장 위치, 고정 스키마, 자연어 입력·정정 및 주말 점검 방식은 [docs/OPERATIONS.md](docs/OPERATIONS.md)를 기준으로 관리합니다. 대시보드 관점의 간단한 흐름은 [docs/WORKFLOW.md](docs/WORKFLOW.md)를 참고하세요.
 

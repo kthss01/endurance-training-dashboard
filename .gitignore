@@ -2,3 +2,5 @@
 node_modules/
 *.log
 /strava-weekly-review.html
+/dist/
+/.pages-output/
