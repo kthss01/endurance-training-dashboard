@@ -9,7 +9,7 @@ function clearReport() {
 }
 
 async function initialize() {
-  const response = await fetch('./firebase-config.json');
+  const response = await fetch('./firebase-config.json', { cache: 'no-store' });
   if (!response.ok) throw new Error();
   const config = await response.json();
   if (!config) {
