@@ -33,7 +33,6 @@ const SPORT_RULES = [
   ['swim', /수영|강습|오리발|\bswim\b/i],
 ];
 const RE_MOVE = /전기자전거|지하철|버스|도보|택시|자동차|출근|퇴근|귀가|이동/;
-const RE_MEAL = /^(식사|식단|아침|점심|저녁|간식|야식|보급)\s*[:：]/;
 const RE_SLEEP = /수면|취침|기상|잠\b|잠듦|잠자리/;
 const RE_WEIGHT = /체중|몸무게/;
 
@@ -83,30 +82,105 @@ function clockOf(text) {
   return first ? { start: toMin(first[1], first[2]), end: null } : { start: null, end: null };
 }
 
+/* ── 식단 줄 해석 ──
+ * 받는 꼴(구조는 그대로): "식사: 아침 07:10 아침 기본 (좋음), 점심 12:20 동료들과 제육 덮밥, 보급 젤 2개 · 시간당 50g"
+ * 또는 끼니별 줄 "점심: …", "점심 12:30 …". 쉼표·세미콜론·" · "로 끼니를 나누되 괄호 안은 나누지 않는다.
+ * 끼니 낱말로 시작하지 않는 조각은 앞 끼니의 음식으로 이어 붙인다. 적힌 낱말만 읽고 빈 값은 만들지 않는다. */
+const SLOT_WORDS = '아침|점심|저녁|간식|야식|보급';
+export const MEAL_SLOTS = ['아침', '점심', '저녁', '간식', '야식', '보급', '식사'];
+const RE_MEAL_COLON = new RegExp(`^(?:식사|식단|(?:${SLOT_WORDS})(?:\\s*식사)?)\\s*[:：]`);
+const RE_MEAL_TIMED = new RegExp(`^(?:${SLOT_WORDS})(?:\\s*식사)?\\s*[(（]?\\s*([01]?\\d|2[0-3]):[0-5]\\d`);
+const RE_SLOT_START = new RegExp(`^(${SLOT_WORDS})(?=$|[\\s(（:：\\d])`);
 const RATING = [['아주 좋음', 'great'], ['좋음', 'good'], ['보통', 'okay'], ['아쉬움', 'meh'], ['나쁨', 'bad']];
-function mealsOf(text) {
-  const body = text.replace(RE_MEAL, (all, word) => (/^(아침|점심|저녁|간식|야식|보급)$/.test(word) ? `${word} ` : ''));
-  const parts = body.split(/\s*[,，/]\s*|\s+·\s+|\s*;\s*/).map(s => s.trim()).filter(Boolean);
-  // "아침 …" 으로 시작하지 않는 조각은 앞 조각에 이어 붙인다(메뉴가 쉼표로 나열된 경우)
-  const slots = [];
-  for (const part of parts) {
-    const slot = /^(아침|점심|저녁|간식|야식|보급)/.exec(part)?.[1];
-    if (slot || !slots.length) slots.push({ slot: slot || '식사', text: part });
-    else slots[slots.length - 1].text += `, ${part}`;
+const RE_RATING = /(?:평가\s*[:：]?\s*)?[(（]?\s*(아주\s*좋음|좋음|보통|아쉬움|나쁨)\s*[)）]?/;
+// 식사 맥락: 화면 아이콘은 동료·집·외식·회사 네 가지(design/samples/meal과 같음)
+const CONTEXT_RULES = [
+  ['동료', /동료(?:들)?(?:과|와|랑|하고)?(?:\s*함께)?/],
+  ['외식', /외식(?:으로)?/],
+  ['회사', /구내\s*식당(?:에서)?|사내\s*식당(?:에서)?|회사(?:에서)?/],
+  ['집', /(?<![가-힣])집(?:에서)?(?![가-힣])|(?<![가-힣])(?=집밥)/],
+];
+
+function isMealLine(text, sportMatched) {
+  if (RE_MEAL_COLON.test(text)) return true;
+  // "점심 12:30 …"처럼 콜론 없이 시각이 붙은 줄: 체중·수면·운동·이동 줄은 제외
+  return RE_MEAL_TIMED.test(text) && !RE_WEIGHT.test(text) && !RE_SLEEP.test(text) && !RE_MOVE.test(text) && !sportMatched;
+}
+
+// 괄호 깊이 0에서만 나눈다
+function splitTop(text) {
+  const out = [];
+  let depth = 0, cur = '';
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if ('(（['.includes(ch)) depth++;
+    if (')）]'.includes(ch)) depth = Math.max(0, depth - 1);
+    const spacedDot = ch === '·' && text[i - 1] === ' ' && text[i + 1] === ' ';
+    if (!depth && (',，;；'.includes(ch) || spacedDot || (ch === '/' && text[i - 1] === ' '))) { out.push(cur); cur = ''; continue; }
+    cur += ch;
   }
-  return slots.map(s => {
-    const rating = RATING.find(([w]) => s.text.includes(w))?.[1] ?? null;
-    const carbs = /(\d+)\s*g(?!\/h)/i.exec(s.text);
-    const perHour = /(\d+)\s*g\s*\/\s*h|시간당\s*(\d+)\s*g/i.exec(s.text);
-    const time = clockOf(s.text).start;
-    return {
-      ...s, rating, time,
-      supply: s.slot === '보급' || /젤|보급|음료/.test(s.text),
-      breakfast: /아침\s*기본/.test(s.text),
-      carbsG: carbs ? Number(carbs[1]) : null,
-      carbsPerHour: perHour ? Number(perHour[1] || perHour[2]) : null,
-    };
-  });
+  out.push(cur);
+  return out.map(p => p.trim()).filter(Boolean);
+}
+
+const tidy = t => t
+  .replace(/[(（]\s*[)）]/g, ' ')
+  .replace(/\s{2,}/g, ' ')
+  .replace(/^[\s·:：\-–,]+|[\s·:：\-–,]+$/g, '')
+  .trim();
+
+function parseMeal(slot, part) {
+  let t = ` ${part} `;
+  const take = (re, fn) => { const m = re.exec(t); if (!m) return null; t = t.replace(m[0], ' '); return fn ? fn(m) : m; };
+  const m = { slot, text: part.trim() };
+  // 미기록 표시는 빈 칸으로 다룬다(값을 만들지 않음)
+  m.missing = /미기록|기록\s*없음/.test(part);
+  m.skipped = !m.missing && /건너뜀|안\s*먹음|굶음|거름/.test(part);
+  m.photo = take(/https?:\/\/[^\s,)）]+/, x => x[0]);
+  m.photoNote = !m.photo && /사진/.test(t);
+  if (m.photoNote) take(/사진(?:\s*(?:있음|첨부|1장|\d+장))?/);
+  const range = RE_RANGE.exec(t);
+  if (range) { m.time = toMin(range[1], range[2]); m.timeEnd = toMin(range[3], range[4]); t = t.replace(range[0], ' '); }
+  else {
+    const c = take(/(?<![\d:])([01]?\d|2[0-3]):([0-5]\d)(?![\d:])(?:\s*(?:에|쯤|경))?/);
+    m.time = c ? toMin(c[1], c[2]) : null; m.timeEnd = null;
+  }
+  m.rating = take(RE_RATING, x => RATING.find(([w]) => x[1].replace(/\s+/g, ' ') === w)?.[1] ?? null);
+  m.preset = !!take(/아침\s*기본|기본\s*아침/);
+  if (slot === '아침' && !m.preset && /^\s*기본(?![가-힣])/.test(t)) { m.preset = true; take(/기본/); }
+  m.gut = take(/속\s*(?:상태\s*)?[:：]?\s*(편안|괜찮음|약간\s*불편|불편|더부룩)/, x => x[1]);
+  m.carbsPerHour = take(/시간당\s*(?:탄수화물\s*)?(\d+)\s*g|(\d+)\s*g\s*\/\s*h/i, x => Number(x[1] || x[2]));
+  // 탄수화물 g은 보급이거나 "탄수화물"이 적힌 경우만 읽는다(음식 무게와 구분)
+  const fuelLike = slot === '보급' || /(?<![가-힣])젤|이온\s*음료|스포츠\s*음료|보급|탄수화물/.test(part);
+  m.carbsG = fuelLike ? take(/(?:탄수화물\s*)?(\d+)\s*g(?![a-z/])/i, x => Number(x[1])) : null;
+  m.ctx = null;
+  for (const [name, re] of CONTEXT_RULES) {
+    const hit = re.exec(t);
+    if (hit) { m.ctx = name; t = t.replace(new RegExp(re.source, 'g'), ' '); break; }
+  }
+  t = t.replace(/미기록|기록\s*없음|평가\s*[:：]?\s*(?=$|\s)/g, ' ');
+  t = tidy(t);
+  // 괄호로 감싼 구성(예: "(고구마·달걀·사과)")은 벗겨서 음식 목록으로
+  const inner = /^[(（](.*)[)）]$/.exec(t);
+  if (inner) t = inner[1];
+  m.foods = t ? t.split(/\s*(?:[·+&,，]|\s및\s)\s*/).map(tidy).filter(Boolean) : [];
+  m.supply = slot === '보급' || /(?<![가-힣])젤|이온\s*음료|스포츠\s*음료|보급/.test(part);
+  m.props = m.supply ? [/젤/.test(part) && 'gel', /음료|물(?![가-힣])|ml/i.test(part) && 'bottle'].filter(Boolean) : [];
+  if (m.supply && !m.props.length) m.props = ['bottle'];
+  return m;
+}
+
+function mealsOf(text) {
+  let body = text.replace(/^(?:식사|식단)\s*[:：]\s*/, '');
+  body = body.replace(new RegExp(`^(${SLOT_WORDS})(?:\\s*식사)?\\s*[:：]\\s*`), '$1 ');
+  const slots = [];
+  for (const part of splitTop(body)) {
+    const slot = RE_SLOT_START.exec(part)?.[1];
+    if (slot) slots.push({ slot, text: part.replace(RE_SLOT_START, '').trim(), raw: part });
+    else if (!slots.length) slots.push({ slot: '식사', text: part, raw: part });
+    else { slots[slots.length - 1].text += `, ${part}`; slots[slots.length - 1].raw += `, ${part}`; }
+  }
+  return slots.map(s => ({ ...parseMeal(s.slot, s.text), text: s.raw }));
 }
 
 function sleepOf(text) {
@@ -126,7 +200,7 @@ function classify(text) {
   const measured = m.minutes != null || m.km != null;
   const clock = clockOf(text);
   const base = { text, ...clock, minutes: m.minutes, km: m.km };
-  if (RE_MEAL.test(text)) return { ...base, kind: 'meal', meals: mealsOf(text) };
+  if (isMealLine(text, SPORT_RULES.some(([, re]) => re.test(text)))) return { ...base, kind: 'meal', meals: mealsOf(text) };
   if (RE_WEIGHT.test(text)) {
     const kg = /([\d.]+)\s*kg/i.exec(text);
     return { ...base, kind: 'weight', kg: kg ? Number(kg[1]) : null };
@@ -404,8 +478,8 @@ function meals(model) {
   const supplies = all.filter(m => m.supply);
   const slot = m => {
     const label = m.rating ? `민트밥 ${MB?.STATE_LABEL[m.rating] ?? ''}` : '민트밥 평가 없음';
-    const svg = MB ? MB.mealBuddySVG(m.rating || 'none', { label, topping: m.breakfast ? 'breakfast' : undefined, props: m.supply ? ['gel'] : undefined }) : '';
-    return `<li class="ml-slot${m.rating ? '' : ' is-unrated'}"><span class="ml-buddy">${svg}</span><div><p class="ml-slot-head"><b>${esc(m.slot)}</b>${m.time != null ? `<span class="tnum">${hhmm(m.time)}</span>` : ''}${m.breakfast ? '<span class="cmp-tag ml-tag">아침 기본</span>' : ''}</p>
+    const svg = MB ? MB.mealBuddySVG(m.rating || 'none', { label, topping: m.preset ? 'breakfast' : undefined, props: m.supply ? ['gel'] : undefined }) : '';
+    return `<li class="ml-slot${m.rating ? '' : ' is-unrated'}"><span class="ml-buddy">${svg}</span><div><p class="ml-slot-head"><b>${esc(m.slot)}</b>${m.time != null ? `<span class="tnum">${hhmm(m.time)}</span>` : ''}${m.preset ? '<span class="cmp-tag ml-tag">아침 기본</span>' : ''}</p>
       <p class="ml-text">${esc(m.text.replace(/^(아침|점심|저녁|간식|야식|보급)\s*/, '').replace(/\s*[(（]\s*(아주 좋음|좋음|보통|아쉬움|나쁨)\s*[)）]/, '').trim() || m.text)}</p><p class="ml-rate">${m.rating ? `평가 · ${MB?.STATE_LABEL[m.rating] ?? ''}` : '평가 없음'}</p></div></li>`;
   };
   const gauge = supplies.length ? `<div class="ml-fuel"><p class="tl-sub">보급</p>${supplies.map(m => {
