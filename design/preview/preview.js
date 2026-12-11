@@ -26,10 +26,12 @@ document.body.append(bar);
 const views = await import('../../pages-public/views.js');
 
 // 로그인 전 화면
-views.renderLoginScene(document.querySelector('.login-scene'));
-views.renderRaceCard(document.querySelector('#login-race'));
-views.renderSideRace(document.querySelector('#side-race'));
-views.renderRaceStrip(document.querySelector('#dash-race'));
+// ?today=YYYY-MM-DD: 기준 날짜를 바꿔 대회 종류마다 '다음 대회'가 되는 경우를 본다
+const today = /^\d{4}-\d{2}-\d{2}$/.test(params.get('today') || '') ? params.get('today') : undefined;
+views.renderLoginScene(document.querySelector('.login-scene'), today);
+views.renderRaceCard(document.querySelector('#login-race'), today);
+views.renderSideRace(document.querySelector('#side-race'), today);
+views.renderRaceStrip(document.querySelector('#dash-race'), today);
 document.querySelector('#status').textContent = '미리보기에서는 로그인하지 않습니다.';
 
 const publicData = params.get('public') === 'none' ? {} : PUBLIC_SAMPLE;
