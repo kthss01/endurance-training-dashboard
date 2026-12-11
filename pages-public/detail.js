@@ -1,4 +1,4 @@
-import { renderLoginScene, renderPublicSummary, renderRaceCard, renderSideRace, stopScenes } from './views.js';
+import { renderLoginScene, renderPublicSummary, renderRaceCard, renderRaceStrip, renderSideRace, stopScenes } from './views.js';
 import { initShell } from './shell.js';
 import { renderReport } from './report.js';
 
@@ -47,6 +47,7 @@ function renderPublic(data) {
 renderLoginScene(document.querySelector('.login-scene'));
 renderRaceCard(document.querySelector('#login-race'));
 renderSideRace(document.querySelector('#side-race'));
+renderRaceStrip(document.querySelector('#dash-race'));
 
 function populateFields(data) {
   fields.replaceChildren();

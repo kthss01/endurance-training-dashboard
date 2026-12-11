@@ -15,7 +15,7 @@
   <script src="./effects.js" defer></script>
   <script src="./meal-buddy.js" defer></script>
   <script src="./scenes.js" defer></script>
-  <script type="module" src="./detail.js?v=10"></script>
+  <script type="module" src="./detail.js?v=11"></script>
 </head>
 <body>
   <!-- 메뉴 아이콘 스프라이트 (24×24 선 아이콘, 샘플 대시보드와 같은 모양) -->
@@ -89,6 +89,7 @@
         <button id="logout" class="btn btn-ghost" type="button"><svg class="ico" aria-hidden="true"><use href="#i-out"/></svg>로그아웃</button>
       </header>
       <p id="dashboard-status" class="status-line" role="status" hidden></p>
+      <section class="card race-strip-card" id="dash-race" aria-labelledby="race-strip-title" hidden></section>
       <div id="report" class="report" hidden></div>
       <section class="card public-card" aria-labelledby="public-title">
         <div class="card-head"><div><p class="eyebrow">PUBLIC</p><h2 id="public-title">공개 운동 요약</h2></div><span class="chip chip-soft"><svg class="ico" aria-hidden="true"><use href="#i-share"/></svg>누구나 볼 수 있음</span></div>

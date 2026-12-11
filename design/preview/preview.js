@@ -29,6 +29,7 @@ const views = await import('../../pages-public/views.js');
 views.renderLoginScene(document.querySelector('.login-scene'));
 views.renderRaceCard(document.querySelector('#login-race'));
 views.renderSideRace(document.querySelector('#side-race'));
+views.renderRaceStrip(document.querySelector('#dash-race'));
 document.querySelector('#status').textContent = '미리보기에서는 로그인하지 않습니다.';
 
 const publicData = params.get('public') === 'none' ? {} : PUBLIC_SAMPLE;

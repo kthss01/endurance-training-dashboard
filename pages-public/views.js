@@ -119,6 +119,19 @@ export function renderSideRace(el, today = todayKst()) {
     <div><strong>${esc(next.title)}</strong><span class="meta">${dotDate(next.date)} · D-${next.days}</span></div>`;
 }
 
+/* 로그인 후 상세 화면: 다음 대회 링 + 이후 대회 목록(로그인 전과 같은 RACES를 쓴다) */
+export function renderRaceStrip(el, today = todayKst()) {
+  const list = upcomingRaces(today);
+  if (!list.length) { el.hidden = true; return; }
+  el.hidden = false;
+  el.innerHTML = `
+    <div class="card-head"><div><p class="eyebrow">RACES</p><h2 id="race-strip-title">대회 일정</h2></div><svg class="ico race-flag" aria-hidden="true"><use href="#i-flag"/></svg></div>
+    <ol class="race-strip">${list.map((r, i) => i === 0
+      ? `<li class="race next"><div class="dday-ring" role="img" aria-label="${esc(r.title)}까지 ${r.days}일">${ddayRing(r.days)}<span><b data-countup="${r.days}">${r.days}</b><small>DAYS</small></span></div><div><p class="race-label">다음 대회</p><strong>${esc(r.title)}</strong><small>${dotDate(r.date)} · D-${r.days}</small></div></li>`
+      : `<li class="race"><span class="dd tnum">D-${r.days}</span><strong>${esc(r.title)}</strong><small>${dotDate(r.date)}</small></li>`).join('')}</ol>`;
+  countIn(el);
+}
+
 /* ── 공개 요약: 종목 아이콘·카드·링 ──
  * 공개 문서 publicDashboard/summary의 값(sessions·swimKm·bikeKm·runKm·minutes)만 쓴다.
  * 링은 하프 철인 코스 거리(1.9·90·21.1km) 대비 비율이다. 계획값이 아니므로 "목표 달성"처럼 쓰지 않는다. */
