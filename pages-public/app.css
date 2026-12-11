@@ -82,7 +82,9 @@
 .race-pick-back { pointer-events: auto; flex: none; font: inherit; font-size: .68rem; padding: 2px 9px; border-radius: 99px; border: 1px solid var(--line); background: #fff; color: var(--mint-strong); cursor: pointer; }
 .race-scene.is-picked { box-shadow: inset 0 0 0 2px var(--rc-pick, var(--mint)); }
 .race-strip .race:not(.next) strong { margin-top: 0; font-size: .84rem; }
-.rs-top { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.rs-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 6px; }
+.rs-top .dd { white-space: nowrap; }
+.rs-top .race-legs { flex-wrap: wrap; justify-content: flex-end; min-width: 0; }
 .rs-top .race-legs { margin: 0; }
 .race-strip .race:not(.next) { box-shadow: inset 0 3px 0 var(--rc, var(--line)); }
 .race-strip .race.next strong { margin-top: 2px; }
@@ -267,12 +269,25 @@
 .tr-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 22px; align-items: start; }
 .tr-sports { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 12px; }
 .tr-sport { border-radius: 14px; border: 1px solid var(--line); overflow: hidden; background: linear-gradient(var(--cs), var(--surface) 60px); }
-.tr-sport.has-scene { grid-column: 1 / -1; }
-.tr-scene { border-radius: 0; box-shadow: none; border-bottom: 1px solid var(--line); }
-.tr-scene .scene { height: 150px; background: var(--surface); --soft: var(--surface); }
 .tr-body { padding: 12px 14px; }
 .tr-top { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
-.tr-top strong { font-size: 1rem; color: var(--ck); }
+.tr-name { font-size: 1rem; font-weight: 700; color: var(--ck); }
+/* 종목 행·카드 = 장면 펼침 버튼(이름 버튼이 행 전체를 덮음). 한 번에 하나, 다시 누르면 닫힘 */
+.sp-row { position: relative; }
+.sp-open { all: unset; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; font-weight: 700; }
+.sp-open::after { content: ''; position: absolute; inset: 0; border-radius: inherit; z-index: 1; }
+.sp-open:focus-visible { outline: none; }
+.sp-row:has(.sp-open:focus-visible) { outline: 2px solid var(--mint-strong); outline-offset: 2px; }
+.sp-row:hover, .sp-row.is-open { background-color: color-mix(in srgb, var(--ck, var(--mint)) 7%, var(--surface)); }
+.ring-list .sp-row { border-radius: 10px; }
+.sp-tri { width: 0; height: 0; border-left: 6px solid currentColor; border-top: 4px solid transparent; border-bottom: 4px solid transparent; opacity: .55; transition: transform .2s; }
+.sp-open[aria-expanded="true"] .sp-tri { transform: rotate(90deg); opacity: 1; }
+.tr-sport.is-open { box-shadow: 0 0 0 2px var(--ck, var(--mint)); }
+.sp-panel { margin-top: 14px; border-radius: 14px; overflow: hidden; border: 1px solid var(--line); background: var(--surface); }
+.sp-scene .scene { height: 172px; background: linear-gradient(#F5FCF9, #fff); }
+.sp-cap { margin: 0; padding: 10px 14px 12px; border-top: 1px solid var(--line); font-size: .86rem; display: grid; gap: 2px; }
+.sp-cap b { color: var(--ck); margin-right: 4px; }
+.sp-cap small { color: var(--muted); font-size: .74rem; }
 .tr-sport dl { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 12px; margin: 0; }
 .tr-sport dt { font-size: .7rem; color: var(--muted); }
 .tr-sport dd { margin: 0; font-weight: 700; font-size: .95rem; }
@@ -461,5 +476,5 @@
 
 /* 움직임 줄이기: 눌러서 여는 대회 장면의 전환 효과도 끈다(장면 자체는 정지 그림) */
 @media (prefers-reduced-motion: reduce) {
-  .race-pick, .rm-btn::after { transition: none; }
+  .race-pick, .rm-btn::after, .sp-tri { transition: none; }
 }

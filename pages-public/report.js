@@ -322,7 +322,7 @@ function headline(model, st, latest = true) {
   const list = SPORTS.map(s => {
     const b = st.bySport[s];
     const share = st.totalMin ? b.minutes / st.totalMin : 0;
-    return `<li class="cmp-sp-${s}">${badge(s)}<div><span class="name">${LABEL[s]}</span>
+    return `<li class="cmp-sp-${s}${b.count ? ' sp-row' : ''}">${badge(s)}<div>${b.count ? spButton(s, 'hl-sport-scene', 'name') : `<span class="name">${LABEL[s]}</span>`}
       <span class="vals tnum">${b.count ? `${b.count}회 · ${b.timed ? dur(b.minutes) : '시간 미확인'}${b.kmCount ? ` · ${fmtKm(b.km, s)}` : ''}` : '기록 없음'}</span>
       <div class="mini"><i style="--p:${share.toFixed(3)}"></i></div></div>
       <span class="pct tnum">${b.minutes ? `${Math.round(share * 100)}<small>%</small>` : '–'}</span></li>`;
@@ -347,6 +347,7 @@ function headline(model, st, latest = true) {
       <div class="ring-wrap hl-ring">${ringBox}<ul class="ring-list">${list}</ul></div>
       <div class="metrics hl-metrics">${tiles}</div>
     </div>
+    ${active.length ? spPanel('hl-sport-scene') : ''}
     ${tri ? `<figure class="scene-card hl-scene" data-tri="1"><div class="scene" aria-hidden="true"></div>
       <figcaption>${st.hasPlanStates ? '바다→도로→길 구간 길이는 종목별 운동 시간 비율, 캐릭터 위치는 계획 세션 수행률입니다.' : '바다→도로→길 구간 길이는 이번 기록의 종목별 운동 시간 비율입니다(계획 세션 정보가 없어 진행률은 표시하지 않음).'}</figcaption></figure>` : ''}`);
 }
@@ -441,10 +442,8 @@ function training(model, st) {
     if (s === 'run' && b.km && b.timed === b.kmCount && b.minutes) { const sec = b.minutes * 60 / b.km; pace = `${Math.floor(sec / 60)}'${String(Math.round(sec % 60)).padStart(2, '0')}"/km`; }
     if (s === 'swim' && b.km && b.timed === b.kmCount && b.minutes) { const sec = b.minutes * 60 / (b.km * 10); pace = `${Math.floor(sec / 60)}'${String(Math.round(sec % 60)).padStart(2, '0')}"/100m`; }
     if (s === 'bike' && b.km && b.timed === b.kmCount && b.minutes) pace = `${(b.km / (b.minutes / 60)).toFixed(1)}km/h`;
-    const scene = sceneFor(s, model, b);
-    return `<article class="tr-sport cmp-sp-${s}${scene ? ' has-scene' : ''}">
-      ${scene ? `<div class="scene-card tr-scene" data-scene="${s}"><div class="scene" aria-hidden="true"></div></div>` : ''}
-      <div class="tr-body"><div class="tr-top">${badge(s, null, 'lg')}<strong>${LABEL[s]}</strong></div>
+    return `<article class="tr-sport sp-row cmp-sp-${s}">
+      <div class="tr-body"><div class="tr-top">${badge(s, null, 'lg')}${spButton(s, 'tr-sport-scene', 'tr-name')}</div>
       <dl><div><dt>횟수</dt><dd class="tnum">${b.count}회</dd></div><div><dt>시간</dt><dd class="tnum">${b.timed ? dur(b.minutes) : '미확인'}</dd></div>
       <div><dt>거리</dt><dd class="tnum">${b.kmCount ? fmtKm(b.km, s) : '–'}</dd></div><div><dt>${s === 'bike' ? '평균 속도' : '평균 페이스'}</dt><dd class="tnum">${s === 'other' ? '–' : pace}</dd></div></dl></div></article>`;
   }).join('');
@@ -456,7 +455,77 @@ function training(model, st) {
         <p class="summary">${top ? `가장 오래 한 종목은 <b>${LABEL[top]}</b>(${dur(st.bySport[top].minutes)})이에요.` : '시간이 적힌 운동이 없어 막대는 비어 있어요.'} 확인 범위는 기록된 ${model.days.length}일이며, 이동 시간은 포함하지 않습니다.</p></div>
       <div class="tr-sports">${cards}</div>
     </div>
+    ${cards ? spPanel('tr-sport-scene') : ''}
     <div class="tr-zone"><span class="eyebrow">INTENSITY</span><p>강도 분포(Z1~Z5)는 존별 시간이 기록되면 표시합니다. <span class="rp-wait">기록 대기</span></p></div>`);
+}
+
+/* 종목을 누르면 펼치는 장면: 버튼(aria-expanded)과 펼침 칸. 한 화면에서 한 번에 하나만 연다 */
+function spButton(sport, panelId, cls) {
+  return `<button type="button" class="sp-open ${cls}" data-sp-open="${sport}" aria-expanded="false" aria-controls="${panelId}" title="누르면 ${LABEL[sport]} 장면을 펼칩니다">${LABEL[sport]}<span class="sp-tri" aria-hidden="true"></span></button>`;
+}
+function spPanel(id) {
+  return `<div class="sp-panel" id="${id}" hidden><div class="scene-card sp-scene"><div class="scene" aria-hidden="true"></div></div><p class="sp-cap"></p></div>`;
+}
+// 장면에 넣을 그 주 그 종목의 합계: 완료로 센 세션에 적힌 값만(없으면 회수)
+function sportSceneData(sport, model, st, latest) {
+  const b = st.bySport[sport];
+  const done = model.days.flatMap(d => d.items.filter(i => i.kind === 'workout' && i.sport === sport && DONE.has(i.status)).map(i => ({ ...i, day: dayShort(d) })));
+  const note = [
+    `${b.count}회`,
+    b.timed ? `${dur(b.minutes)}${b.timed < b.count ? ` (시간 적힌 ${b.timed}회)` : ''}` : '시간 미확인',
+    b.kmCount ? `${fmtKm(b.km, sport)}${b.kmCount < b.count ? ` (거리 적힌 ${b.kmCount}회)` : ''}` : null,
+  ].filter(Boolean).join(' · ');
+  let value = b.count, unit = '회', dec = 0;
+  if (b.kmCount) { if (sport === 'swim') { value = Math.round(b.km * 1000); unit = 'm'; } else { value = b.km; unit = 'km'; dec = 1; } }
+  else if (b.timed) { value = Math.round(b.minutes); unit = '분'; }
+  const subW = {};
+  done.filter(i => i.sub).forEach(i => { subW[i.sub] = (subW[i.sub] || 0) + 1 + (i.minutes || 0); });
+  const sub = Object.keys(subW).sort((x, y) => subW[y] - subW[x])[0] || null;
+  const sc = sceneFor(sport, model, b) || {};
+  return {
+    sport, sub, value, unit, dec, note,
+    label: `${latest ? '이번 주' : '이 주'} ${LABEL[sport]}`,
+    minutes: sub ? done.filter(i => i.sub === sub).reduce((t, i) => t + (i.minutes || 0), 0) : b.minutes,
+    poolM: sc.poolM, totalM: sc.totalM, km: b.kmCount ? b.km : null, paceSec: sc.paceSec,
+    sessions: done.slice(0, 6).map(i => ({ day: i.day, deviceMin: i.minutes != null ? Math.round(i.minutes) : null })),
+  };
+}
+function sceneNote(d) {
+  if (d.sport === 'swim' && d.poolM) return `레인 길이(${d.poolM}m)와 거리는 기록에 적힌 값, 움직임은 장식입니다.`;
+  if (d.sport === 'run' && d.km) return `바퀴 수는 적힌 거리 ÷ 400m${d.paceSec ? ', 달리는 빠르기는 평균 페이스' : ''}. 트랙은 장식입니다.`;
+  if (d.sport === 'other' && d.sub) return `장면: ${d.sub}(이 주 기타 중 가장 많이 한 것). 숫자는 적힌 시간 합계입니다.`;
+  return '숫자는 이 주에 적힌 합계, 배경과 움직임은 장식입니다.';
+}
+function bindSportScenes(root, model, st, latest) {
+  const SS = window.SportScenes;
+  if (!SS?.renderWeekSportScene) return;
+  const close = btn => {
+    const panel = root.querySelector(`#${btn.getAttribute('aria-controls')}`);
+    btn.setAttribute('aria-expanded', 'false');
+    btn.closest('.sp-row')?.classList.remove('is-open');
+    if (!panel) return;
+    stopScenes(panel);
+    panel.hidden = true;
+    panel.querySelector('.scene').innerHTML = '';
+  };
+  root.querySelectorAll('[data-sp-open]').forEach(btn => btn.addEventListener('click', () => {
+    const was = btn.getAttribute('aria-expanded') === 'true';
+    root.querySelectorAll('[data-sp-open][aria-expanded="true"]').forEach(close);
+    if (was) return;
+    const panel = root.querySelector(`#${btn.getAttribute('aria-controls')}`);
+    if (!panel) return;
+    const d = sportSceneData(btn.dataset.spOpen, model, st, latest);
+    btn.setAttribute('aria-expanded', 'true');
+    btn.closest('.sp-row')?.classList.add('is-open');
+    panel.hidden = false;
+    panel.dataset.sport = d.sport;
+    panel.className = `sp-panel cmp-sp-${d.sport}`;
+    panel.querySelector('.sp-scene').setAttribute('aria-label', `${d.label} 장면: ${d.note}`);
+    panel.querySelector('.sp-cap').innerHTML = `<b>${esc(d.label)}</b> ${esc(d.note)}<small>${esc(sceneNote(d))}</small>`;
+    mountScene(panel.querySelector('.sp-scene'), el => SS.renderWeekSportScene(el, d));
+    const r = panel.getBoundingClientRect();
+    if (r.bottom > innerHeight) panel.scrollIntoView({ block: 'nearest', behavior: reducedMotion() ? 'auto' : 'smooth' });
+  }));
 }
 
 // 종목 장면은 장면에 필요한 실제 값이 모두 적혀 있을 때만(추정해 채우지 않음)
@@ -803,7 +872,7 @@ function renderWeek(container, week, picker) {
     others(model),
   ].join('');
   container.hidden = false;
-  hydrate(container, model, st);
+  hydrate(container, model, st, week.latest);
   return { model, summary: st, period: periodLabel(model), week };
 }
 
@@ -848,7 +917,7 @@ export function renderReport(container, body, opts = {}) {
   return draw();
 }
 
-function hydrate(root, model, st) {
+function hydrate(root, model, st, latestWeek = true) {
   const C = Cmp();
   // 식단 사진 썸네일을 못 불러오면(권한·삭제 등) 카메라 아이콘 틀로 되돌린다
   root.querySelectorAll('.ml-photo img').forEach(img => img.addEventListener('error', () => { img.closest('.ml-photo')?.classList.remove('has-thumb'); img.remove(); }, { once: true }));
@@ -866,7 +935,7 @@ function hydrate(root, model, st) {
   // 링 채움·카운트업
   root.querySelectorAll('.hl-rings').forEach(el => C?.reveal(el.parentElement));
   root.querySelectorAll('.rp-section').forEach(el => countIn(el));
-  // 종목 장면: 실제 값이 있는 카드에만
+  // 종목을 누르면 펼치는 장면 + 헤드라인 철인3종 장면
   const SS = window.SportScenes;
   const tri = root.querySelector('.hl-scene');
   if (tri && SS) {
@@ -875,14 +944,7 @@ function hydrate(root, model, st) {
       ? { minutes: m, planned: st.planned, done: st.done }
       : { minutes: m, decorative: true }));
   }
-  root.querySelectorAll('.tr-scene').forEach(card => {
-    const sport = card.dataset.scene;
-    const b = st.bySport[sport];
-    const data = sceneFor(sport, model, b);
-    if (!data || !SS) return;
-    if (sport === 'swim') mountScene(card, el => SS.renderSwimScene(el, { ...data, fins: false, sessions: [] }));
-    if (sport === 'run') mountScene(card, el => SS.renderRunScene(el, data));
-  });
+  bindSportScenes(root, model, st, latestWeek);
   // 섹션 등장 순서 + dashboard.css의 .anim.in 진입 효과(링 목록 막대 등)
   const sections = root.querySelectorAll('.rp-section');
   sections.forEach(el => el.classList.add('anim'));

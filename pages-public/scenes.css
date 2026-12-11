@@ -215,7 +215,10 @@
 .scene .sc-sp.on { opacity: 1; }
 
 /* 대회 장면(종류별) — 종목 색: 수영 #2D8FD5 · 라이딩 #F2A93B · 러닝 #EE6C4D */
-.scene .rs-ridge { fill: color-mix(in srgb, var(--mint) 30%, white); }
+.scene /* 주간 종목 장면(도로·물) */
+.scene .mv-road { fill: #6B7570; }
+.scene .mv-dash { stroke: #fff; stroke-width: 2.5; stroke-linecap: round; opacity: .8; }
+.rs-ridge { fill: color-mix(in srgb, var(--mint) 30%, white); }
 .scene .rs-ridge.far-r { fill: color-mix(in srgb, var(--mint) 16%, white); }
 .scene .rs-ground { fill: color-mix(in srgb, var(--run) 18%, white); }
 .scene .rs-path { fill: none; stroke: color-mix(in srgb, var(--run) 40%, white); stroke-width: 5; stroke-linecap: round; stroke-linejoin: round; }

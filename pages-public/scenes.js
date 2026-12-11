@@ -380,6 +380,7 @@
   function renderCircuitScene(el, d) {
     const STATION_MS = 1000, floorY = 142, xs = [34, 88, 142, 196];
     const total = d.sessions.reduce((t, w) => t + (w.sets || 0), 0);
+    const bySets = total > 0, mins = d.sessions.reduce((t, w) => t + (w.deviceMin || 0), 0);
     const icons = [
       '<rect x="-13" y="-16" width="26" height="16" rx="3" class="st-box"/>',
       '<rect x="-17" y="-3" width="34" height="3" rx="1.5" class="st-mat"/>',
@@ -388,7 +389,8 @@
     ].map((ic, i) => `<g transform="translate(${xs[i]} ${floorY})">${ic}</g>`).join('');
     let dots = '', y = 22;
     d.sessions.forEach(w => {
-      dots += `<text x="252" y="${y}" class="cap">${dayOfDate(w.date)} · ${w.sets || 0}세트</text>`;
+      if (!bySets) { dots += `<text x="252" y="${y}" class="cap">${w.day || dayOfDate(w.date)} · ${w.deviceMin ? `${num(w.deviceMin)}분` : '시간 미확인'}</text>`; y += 16; return; }
+      dots += `<text x="252" y="${y}" class="cap">${w.day || dayOfDate(w.date)} · ${w.sets || 0}세트</text>`;
       for (let k = 0; k < (w.sets || 0); k++) dots += `<circle cx="${256 + (k % 6) * 9}" cy="${y + 8 + Math.floor(k / 6) * 9}" r="3.2" class="set-dot"/>`;
       y += 12 + Math.ceil((w.sets || 0) / 6) * 9 + 6;
     });
@@ -396,7 +398,7 @@
       <path d="M8 ${floorY}H244" class="floor"/>${icons}
       ${xs.map((x, i) => `<text x="${x}" y="${floorY + 18}" text-anchor="middle" class="cap">${i + 1}</text>`).join('')}
       ${dots}
-      <text x="252" y="${Math.min(y + 16, 156)}" class="count other-c-text"><tspan class="n">0</tspan><tspan class="u">/${total} 세트</tspan></text>
+      <text x="252" y="${Math.min(y + 16, 156)}" class="count other-c-text"><tspan class="n">0</tspan><tspan class="u">${bySets ? `/${total} 세트` : mins ? ' 분' : ` / ${d.sessions.length}회`}</tspan></text>
       <g class="jumper"><g class="jump-body">${runnerSide('other-c', 'none')}${[[7, 6, 0], [-6, 7, -0.3], [9, 2, -0.6]].map(([dx, dy, dl]) => particle(`<circle cx="3" cy="-39" r="1.1"/>`, dx, dy, dl, 'sweat')).join('')}</g></g>`);
     const jumper = svg.querySelector('.jumper'), body = svg.querySelector('.jump-body');
     const dotEls = [...svg.querySelectorAll('.set-dot')], nEl = svg.querySelector('.n');
@@ -404,8 +406,9 @@
     return {
       duration: 3600, loop: true, staticMs: STATION_MS * 0.3,
       frame(p, ms) {
-        const shown = p >= 1 ? total : Math.floor(easeOut(p) * total);
-        if (shown !== lastShown) { dotEls.forEach((el2, i) => el2.classList.toggle('on', i < shown)); nEl.textContent = shown; lastShown = shown; }
+        if (!bySets) { nEl.textContent = mins ? Math.round((p >= 1 ? 1 : easeOut(p)) * mins) : d.sessions.length; }
+        const shown = !bySets ? 0 : p >= 1 ? total : Math.floor(easeOut(p) * total);
+        if (bySets && shown !== lastShown) { dotEls.forEach((el2, i) => el2.classList.toggle('on', i < shown)); nEl.textContent = shown; lastShown = shown; }
         // 스테이션에서 운동(0~0.6) → 다음 스테이션으로 점프(0.6~1), 마지막에서 처음으로 돌아감
         const ph = ms / STATION_MS, k = Math.floor(ph) % 4, f = ph - Math.floor(ph);
         const from = xs[k], to = xs[(k + 1) % 4], back = to < from;
@@ -624,6 +627,68 @@
     };
   }
 
+  /* ---------- 9. 주간 종목 장면: 상세 기록의 종목을 누르면 (장식 + 그 주의 실제 합계) ----------
+   * d: { sport, label, value, unit, dec, note, sub, poolM, totalM, km, paceSec, minutes, sessions:[{ day, deviceMin }] }
+   * value·note는 기록에 적힌 값만(없으면 회수). 장면에 꼭 필요한 값(레인 길이 등)이 없으면 장식 장면에 합계만 표시한다. */
+  function renderMoveScene(el, d) {
+    const { W, H } = sizeOf(el), id = uid('mv'), pad = 16;
+    const swim = d.sport === 'swim', bike = d.sport === 'bike';
+    const countTxt = `<text x="${W - pad}" y="30" text-anchor="end" class="count ${d.sport}-c-text"><tspan class="n">0</tspan><tspan class="u"> ${d.unit}</tspan></text>`;
+    const head = `<text x="${pad}" y="22" class="cap strong">${d.label}</text>`;
+    let body;
+    if (swim) {
+      const top = 70;
+      let waves = '';
+      for (let r = 0; r < 4; r++) { let w = ''; for (let x = -28; x < W + 28; x += 14) w += `M${x} ${top + 12 + r * 24} q3.5 -4 7 0 t7 0`; waves += `<path d="${w}" class="wave${r % 2 ? ' w2' : ''}"/>`; }
+      const lane = y => `<path d="M0 ${y}H${W}" class="rs-rope"/>` + Array.from({ length: Math.ceil(W / 16) }, (_, i) => `<circle cx="${i * 16 + 8}" cy="${y}" r="2.6" class="rs-buoy"/>`).join('');
+      body = `<defs><clipPath id="${id}"><rect x="0" y="${top}" width="${W}" height="${H - top}"/></clipPath></defs>
+        <rect x="0" y="${top}" width="${W}" height="${H - top}" class="sea"/><g clip-path="url(#${id})"><g class="mv-drift">${waves}</g></g>
+        ${lane(top + 22)}${lane(H - 14)}<g class="mv-actor"><g transform="scale(1.7)">${swimmerSide()}</g></g>`;
+    } else {
+      const road = H - 30;
+      let dashes = '';
+      for (let x = 0; x < W + 60; x += 30) dashes += `<path d="M${x} ${road + 10}h14" class="mv-dash"/>`;
+      let trees = '';
+      for (let x = 10; x < W + 120; x += 64) trees += tree(x, road - 2, 0.8 + ((x / 64) % 3) * 0.12);
+      body = `${ridge(W, road - 40, 34, 1.3, 'rs-ridge far-r')}${ridge(W, road - 8, 26, 3.1, 'rs-ridge')}
+        <g class="mv-trees">${trees}</g>
+        <rect x="0" y="${road}" width="${W}" height="20" class="${bike ? 'mv-road' : 'rs-ground'}"/><g class="mv-dashes">${dashes}</g>
+        <g class="mv-actor">${bike ? `<g class="moving" transform="scale(1.6)">${bikeRider()}</g>` : `<g transform="scale(1.7)"><g class="bob" style="--side:380ms">${runnerSide()}</g></g>`}</g>`;
+    }
+    const svg = mount(el, W, H, `${body}${head}${countTxt}`);
+    const actor = svg.querySelector('.mv-actor'), nEl = svg.querySelector('.n');
+    const trees = svg.querySelector('.mv-trees'), dashes = svg.querySelector('.mv-dashes'), drift = svg.querySelector('.mv-drift');
+    const LAP = swim ? 9000 : 0;
+    return {
+      duration: 1600, loop: true, staticMs: 1600,
+      frame(p, ms) {
+        const v = (p >= 1 ? 1 : easeOut(p)) * d.value;
+        nEl.textContent = num(d.dec ? Math.round(v * 10 ** d.dec) / 10 ** d.dec : Math.round(v), d.dec || 0);
+        const t = ms || 0;
+        if (swim) {
+          const e = loopE(t, LAP), x = -20 + e * (W + 40);
+          actor.setAttribute('transform', `translate(${x.toFixed(1)} ${(H - 36 + Math.sin(t / 260) * 1.2).toFixed(1)})`);
+          drift.setAttribute('transform', `translate(${(-(t / 120) % 14).toFixed(1)} 0)`);
+        } else {
+          const speed = bike ? 0.16 : 0.07;
+          dashes.setAttribute('transform', `translate(${(-(t * speed) % 30).toFixed(1)} 0)`);
+          trees.setAttribute('transform', `translate(${(-(t * speed * 0.6) % 64).toFixed(1)} 0)`);
+          actor.setAttribute('transform', `translate(${(W * 0.42).toFixed(1)} ${H - 30})`);
+        }
+      }
+    };
+  }
+  function renderWeekSportScene(el, d) {
+    if (d.sport === 'swim' && d.poolM && d.totalM) return renderSwimScene(el, { poolM: d.poolM, totalM: d.totalM, fins: false, sessions: [] });
+    if (d.sport === 'run' && d.km) return renderRunScene(el, { totalKm: d.km, paceSec: d.paceSec || 360 }); // 페이스가 없으면 재생 속도만 기본값
+    if (d.sport === 'other') {
+      if (d.sub === '필라테스') return renderReformerScene(el, { sessions: [{ deviceMin: d.minutes || 0 }] });
+      if (d.sub === '계단') return renderStairScene(el, { sessions: [{ deviceMin: d.minutes || 0 }] });
+      return renderCircuitScene(el, { sessions: d.sessions || [] });
+    }
+    return renderMoveScene(el, d);
+  }
+
   /* ---------- 재생기: IntersectionObserver·일시정지·정지 화면 ---------- */
   /* ---------- 8. 대회 장면: 대회 종류(type)마다 다른 코스 (장식 · 반복 재생) ----------
    * race: { type: 'trail'|'swim'|'duathlon'|'granfondo'|'triathlon', legs:[{ sport, km }], climbM? }
@@ -822,5 +887,5 @@
     return api;
   }
 
-  global.SportScenes = { renderSwimScene, renderBikeScene, renderRunScene, renderTreadmillScene, renderStrengthScene, renderOtherScene, renderEbikeScene, renderRestScene, renderTriathlonScene, renderRaceScene, createScenePlayer };
+  global.SportScenes = { renderSwimScene, renderBikeScene, renderRunScene, renderTreadmillScene, renderStrengthScene, renderOtherScene, renderEbikeScene, renderRestScene, renderTriathlonScene, renderRaceScene, renderWeekSportScene, createScenePlayer };
 })(window);
