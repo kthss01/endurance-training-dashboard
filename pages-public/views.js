@@ -72,6 +72,9 @@ export function stopScenes(scope) {
   });
 }
 // 너비에 맞춰 그리는 장면(철인3종)은 크기가 바뀌면 다시 그린다
+// 화면을 연 채로 OS의 '동작 줄이기'를 바꿔도 재생 중인 장면이 바로 따라가게 한다
+const motionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
+motionQuery.addEventListener?.('change', e => players.forEach(p => p.setStatic(e.matches)));
 let resizeTimer = 0;
 addEventListener('resize', () => {
   clearTimeout(resizeTimer);
