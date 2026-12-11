@@ -11,6 +11,7 @@ export async function showPreviewDashboard(which) {
     shell.showDashboard(true);
     const sub = document.querySelector('#dashboard-sub');
     renderReport(report, body, {
+      today: new URLSearchParams(location.search).get('today') || undefined,
       onRender({ period }) {
         sub.textContent = period ? `${period} · 합성 예시` : '합성 예시';
         sub.hidden = false;

@@ -177,20 +177,70 @@
 .hl-scene figcaption { padding: 8px 14px; font-size: .76rem; color: var(--muted); border-top: 1px solid var(--line); }
 
 /* ② 계획 vs 실제 */
-.pa-wrap { display: grid; grid-template-columns: minmax(0, 1fr) 200px; gap: 18px; align-items: start; }
-.pa-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
-.pa-day { padding: 10px; border-radius: 12px; background: var(--bg); min-width: 0; }
-.pa-head { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 8px; }
-.pa-head strong { font-size: .95rem; }
-.pa-head span { font-size: .72rem; color: var(--muted); font-variant-numeric: tabular-nums; }
-.pa-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
-.pa-list .cmp-chip { width: 100%; }
-.pa-counts { list-style: none; margin: 0; padding: 12px; border-radius: 12px; border: 1px solid var(--line); display: grid; gap: 8px; }
-.pa-counts li { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: .84rem; }
-.pa-counts b { font-size: 1rem; }
+/* ② 계획 vs 실제: 요약 + 요일 × 세션 격자 */
+.pa-summary { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 14px 24px; align-items: center; margin-bottom: 14px; }
+.pa-stack { display: flex; height: 14px; border-radius: 7px; overflow: hidden; background: var(--bg-deep); gap: 2px; }
+.pa-seg--done { background: var(--mint-strong); }
+.pa-seg--missed { background: repeating-linear-gradient(135deg, #E25B4B 0 5px, #F08A7C 5px 9px); }
+.pa-seg--unconfirmed { background: repeating-linear-gradient(90deg, #9AA9A4 0 4px, transparent 4px 7px), var(--bg); box-shadow: inset 0 0 0 1px #9AA9A4; }
+.pa-seg--planned { background: color-mix(in srgb, var(--mint) 25%, white); box-shadow: inset 0 0 0 1px var(--mint); }
+.pa-legend { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: .8rem; color: var(--muted); }
+.pa-legend li { display: inline-flex; align-items: center; gap: 5px; }
+.pa-legend i { width: 10px; height: 10px; border-radius: 3px; }
+.pa-legend b { color: var(--ink); }
+.pa-lg--done i { background: var(--mint-strong); }
+.pa-lg--missed i { background: #E25B4B; }
+.pa-lg--unconfirmed i { border: 1.5px dotted #7C8C87; }
+.pa-lg--planned i { background: color-mix(in srgb, var(--mint) 25%, white); box-shadow: inset 0 0 0 1px var(--mint); }
+.pa-lg-total { margin-left: auto; }
+.pa-sports { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
+.pa-sports li { display: grid; grid-template-columns: auto auto; grid-template-areas: "ico num" "name note"; gap: 0 8px; align-items: center; padding: 8px 12px; border-radius: 12px; background: var(--bg); }
+.pa-sports .cmp-badge { grid-area: ico; }
+.pa-sports strong { grid-area: num; font-size: 1.6rem; line-height: 1; letter-spacing: -.03em; }
+.pa-sports strong small { font-size: .95rem; color: var(--muted); font-weight: 600; }
+.pa-sp-name { grid-area: name; font-size: .76rem; font-weight: 700; }
+.pa-sp-note { grid-area: note; font-size: .66rem; color: var(--muted); }
+.pa-board { display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); gap: 8px; }
+.pa-col { min-width: 0; padding: 8px; border-radius: 12px; background: var(--bg); }
+.pa-col.is-today { background: color-mix(in srgb, var(--mint) 18%, white); box-shadow: inset 0 0 0 2px var(--mint); }
+.pa-col.is-future { opacity: .62; }
+.pa-colhead { display: flex; align-items: baseline; gap: 6px; margin-bottom: 6px; }
+.pa-colhead strong { font-size: .95rem; }
+.pa-colhead span { font-size: .7rem; color: var(--muted); }
+.pa-colhead em { margin-left: auto; font-style: normal; font-size: .64rem; font-weight: 700; color: #fff; background: var(--mint-strong); border-radius: 99px; padding: 1px 7px; }
+.pa-cells { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.pa-cell { --c: var(--sp, var(--mint-strong)); position: relative; display: grid; grid-template-columns: 24px minmax(0, 1fr); align-items: center; gap: 3px 6px; padding: 7px 8px; border-radius: 10px; background: var(--surface); border: 2px solid transparent; font-size: .76rem; min-height: 64px; }
+.pa-cell.cmp-sp-swim { --c: var(--swim); } .pa-cell.cmp-sp-bike { --c: var(--bike); } .pa-cell.cmp-sp-run { --c: var(--run); } .pa-cell.cmp-sp-other { --c: var(--other); } .pa-cell.cmp-sp-rest { --c: var(--rest); }
+.pa-ico { width: 24px; height: 24px; border-radius: 8px; display: grid; place-items: center; color: var(--c); background: color-mix(in srgb, var(--c) 16%, white); }
+.pa-ico svg { width: 16px; height: 16px; }
+.pa-time { font-size: .7rem; font-weight: 700; color: var(--muted); }
+.pa-time.unknown { font-weight: 500; font-style: italic; }
+.pa-title, .pa-facts { grid-column: 1 / -1; }
+.pa-title { font-weight: 700; line-height: 1.3; overflow-wrap: anywhere; }
+.pa-facts { font-size: .68rem; color: var(--muted); }
+.pa-st { grid-column: 1 / -1; justify-self: start; margin-top: 2px; font-size: .66rem; font-weight: 700; padding: 1px 8px; border-radius: 99px; background: var(--bg); color: var(--muted); }
+/* 상태별 모양: 완료=종목 색 채움, 미실행=빨강 테두리+빗금, 미확인=점선, 변경=실선+줄무늬, 후보 선택 안 함=흐린 점선 */
+.pa-cell.st-done, .pa-cell.st-cand-done { background: var(--c); border-color: var(--c); color: #fff; }
+.pa-cell.st-done .pa-time, .pa-cell.st-done .pa-facts, .pa-cell.st-cand-done .pa-time, .pa-cell.st-cand-done .pa-facts { color: rgba(255, 255, 255, .88); }
+.pa-cell.st-done .pa-ico, .pa-cell.st-cand-done .pa-ico { background: rgba(255, 255, 255, .25); color: #fff; }
+.pa-cell.st-done .pa-st, .pa-cell.st-cand-done .pa-st { background: #fff; color: color-mix(in srgb, var(--c) 75%, black); }
+.pa-cell.st-changed { border-color: var(--c); background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--c) 14%, white) 0 6px, var(--surface) 6px 12px); }
+.pa-cell.st-changed .pa-st { background: var(--c); color: #fff; }
+.pa-cell.st-missed { border-color: #E25B4B; background: repeating-linear-gradient(135deg, #FDECEA 0 6px, var(--surface) 6px 12px); }
+.pa-cell.st-missed .pa-title { text-decoration: line-through; text-decoration-color: #E25B4B; }
+.pa-cell.st-missed .pa-st { background: #E25B4B; color: #fff; }
+.pa-cell.st-unconfirmed, .pa-cell.st-unrecorded { border: 2px dotted #7C8C87; }
+.pa-cell.st-unconfirmed .pa-st, .pa-cell.st-unrecorded .pa-st { background: #EEF1F0; color: #4E5C58; }
+.pa-cell.st-planned { border: 2px dashed color-mix(in srgb, var(--c) 70%, white); }
+.pa-cell.st-planned .pa-st { color: color-mix(in srgb, var(--c) 75%, black); background: color-mix(in srgb, var(--c) 12%, white); }
+.pa-cell.st-cand-skip { border: 2px dashed var(--line); opacity: .6; }
+.pa-cell.st-rest { background: color-mix(in srgb, var(--rest) 14%, white); }
+
 .rp-dot { display: inline-block; width: 10px; height: 10px; margin-right: 6px; border-radius: 50%; border: 1.5px dashed var(--unknown); }
 .rp-chip-plain { border: 1.5px solid var(--line); }
 /* 꽉 찬 종목 색 위의 보조 줄은 흐린 회색 대신 진한 글자(대비 확보) */
+.pa-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.pa-list .cmp-chip { width: 100%; }
 .pa-list .cmp-st-done .cmp-chip__orig, .pa-list .cmp-st-cand-done .cmp-chip__orig { color: var(--ink); opacity: .78; }
 .pa-list .cmp-chip__orig { font-variant-numeric: tabular-nums; }
 
@@ -362,15 +412,20 @@
   .hl-grid, .tr-grid, .rp-pair { grid-template-columns: 1fr; }
 }
 @media (max-width: 760px) {
-  .pa-wrap { grid-template-columns: 1fr; }
-  .pa-counts { grid-template-columns: 1fr 1fr; }
+  .pa-summary { grid-template-columns: 1fr; }
+  .pa-board { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
   .rv-cols { grid-template-columns: 1fr; }
   .rc-grid { grid-template-columns: 1fr; }
 }
 @media (max-width: 640px) {
   .hl-ring { grid-template-columns: 1fr; justify-items: center; }
   .hl-ring .ring-list { width: 100%; }
-  .pa-grid { grid-template-columns: 1fr; }
+  /* 좁은 화면: 요일 세로 목록(요일 머리 왼쪽, 세션 오른쪽) */
+  .pa-board { grid-template-columns: 1fr; }
+  .pa-col { display: grid; grid-template-columns: 52px minmax(0, 1fr); gap: 8px; align-items: start; }
+  .pa-colhead { flex-direction: column; align-items: flex-start; gap: 2px; margin: 0; }
+  .pa-colhead em { margin-left: 0; }
+  .pa-cell { min-height: 0; }
   .tl-item { grid-template-columns: 24px 74px minmax(0, 1fr); }
   .tl-kind { grid-column: 3; justify-self: start; }
   .tl-axis span:nth-child(even) { display: none; }
