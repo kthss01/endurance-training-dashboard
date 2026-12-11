@@ -1,0 +1,54 @@
+/* 실제 배포 화면 전용 스타일 — dashboard.css(샘플 대시보드 사본) 위에 얹는다.
+ * 로그인 화면, 셸(사이드바·상단바), 공개 요약, 상세 기록 섹션.
+ * 색·간격은 tokens.css, 부품은 components.css(cmp-*)를 그대로 쓴다. */
+
+[hidden] { display: none !important; }
+
+/* ───────── 버튼 ───────── */
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  min-height: 44px; padding: 10px 18px; border: 0; border-radius: 12px;
+  background: var(--sidebar); color: #fff; font: inherit; font-weight: 700; cursor: pointer;
+  transition: background var(--dur-ui, .24s), transform var(--dur-ui, .24s);
+}
+.btn:hover:not(:disabled) { background: var(--mint-strong); }
+.btn:active:not(:disabled) { transform: translateY(1px); }
+.btn:disabled { opacity: .6; cursor: default; }
+.btn:focus-visible, .nav-link:focus-visible, .menu-button:focus-visible, .brand:focus-visible { outline: 3px solid var(--mint); outline-offset: 2px; }
+.btn .ico { width: 18px; height: 18px; }
+.btn-ghost { background: var(--surface); color: var(--sidebar); box-shadow: var(--shadow); }
+.btn-ghost:hover:not(:disabled) { background: var(--bg-deep); }
+
+/* ───────── 로그인 화면 ───────── */
+.login-screen { min-height: 100svh; display: grid; place-items: center; padding: 1.5rem; }
+.login-card { width: min(100%, 28rem); padding: clamp(1.5rem, 5vw, 2.75rem); }
+.login-card .brand-mark { margin-bottom: 1.25rem; }
+.login-card .btn { width: 100%; }
+
+/* ───────── 셸 ───────── */
+.dashboard h1:focus { outline: none; }
+.dashboard [id] { scroll-margin-top: 1.5rem; }
+.dashboard .topbar { align-items: center; }
+.dashboard .title-block { flex: 1; min-width: 0; }
+.status-line { margin: -10px 0 18px; padding: 10px 14px; border-radius: 12px; background: var(--surface); box-shadow: var(--shadow); font-size: .88rem; }
+.sidebar .brand { color: #fff; }
+@media (max-width: 900px) {
+  /* 닫힌 사이드바는 키보드 탐색에서 빠지게 */
+  .dashboard .sidebar:not(.open) { visibility: hidden; }
+  .dashboard .topbar { align-items: flex-start; }
+  .dashboard .topbar .btn-ghost { padding: 10px 12px; }
+}
+@media (max-width: 480px) {
+  .dashboard .topbar .btn-ghost { font-size: 0; gap: 0; width: 42px; min-height: 42px; padding: 0; }
+  .dashboard .topbar .btn-ghost .ico { font-size: 1rem; }
+}
+
+/* ───────── 공개 요약·공개 설정 ───────── */
+.public-card .chip .ico { width: 14px; height: 14px; }
+.sharing { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--line); }
+.sharing summary { cursor: pointer; font-weight: 700; color: var(--mint-strong); }
+.sharing form p { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 8px 0; }
+.sharing input[type="number"] { width: 8rem; padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; font: inherit; }
+
+/* ───────── 상세 기록 ───────── */
+.report { overflow-wrap: anywhere; }

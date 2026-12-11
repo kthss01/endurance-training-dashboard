@@ -7,15 +7,18 @@ const dashboard = document.querySelector('#dashboard');
 const dashboardStatus = document.querySelector('#dashboard-status');
 const sidebar = document.querySelector('#dashboard-sidebar');
 const menuButton = document.querySelector('#menu-button');
+const scrim = document.querySelector('#scrim');
 const navLinks = [...sidebar.querySelectorAll('.nav-link')];
 
 function setMenu(open) {
   sidebar.classList.toggle('open', open);
+  scrim.hidden = !open;
   menuButton.setAttribute('aria-expanded', String(open));
   menuButton.setAttribute('aria-label', open ? '메뉴 닫기' : '메뉴 열기');
 }
 
 menuButton.addEventListener('click', () => setMenu(!sidebar.classList.contains('open')));
+scrim.addEventListener('click', () => setMenu(false));
 sidebar.addEventListener('keydown', event => {
   if (event.key === 'Escape') {
     setMenu(false);
