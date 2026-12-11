@@ -42,3 +42,13 @@ if (view === 'dashboard') {
   const { showPreviewDashboard } = await import('./preview-dashboard.js');
   await showPreviewDashboard(params.get('body') || 'week');
 }
+
+// ?open=: 눌러서 여는 장면을 바로 펼쳐 본다(rm-N 로그인 전 이후 대회, race-N 대회 띠, hl-종목 헤드라인, tr-종목 종목 카드)
+const open = params.get('open') || '';
+const target = {
+  rm: n => document.querySelector(`.rm-btn[aria-controls="rm-scene-${n}"]`),
+  race: n => document.querySelector(`.race-pick[data-i="${n}"]`),
+  hl: s => document.querySelector(`#overview [data-sp-open="${s}"]`),
+  tr: s => document.querySelector(`#workout-charts [data-sp-open="${s}"]`),
+}[open.split('-')[0]]?.(open.split('-')[1]);
+if (target) setTimeout(() => { target.click(); target.scrollIntoView({ block: 'center' }); }, 300);
