@@ -214,6 +214,28 @@
 .scene .sc-sp { opacity: 0; transition: opacity .15s; }
 .scene .sc-sp.on { opacity: 1; }
 
+/* 대회 장면(종류별) — 종목 색: 수영 #2D8FD5 · 라이딩 #F2A93B · 러닝 #EE6C4D */
+.scene .rs-ridge { fill: color-mix(in srgb, var(--mint) 30%, white); }
+.scene .rs-ridge.far-r { fill: color-mix(in srgb, var(--mint) 16%, white); }
+.scene .rs-ground { fill: color-mix(in srgb, var(--run) 18%, white); }
+.scene .rs-path { fill: none; stroke: color-mix(in srgb, var(--run) 40%, white); stroke-width: 5; stroke-linecap: round; stroke-linejoin: round; }
+.scene .rs-path.done { stroke: var(--run); stroke-width: 3; stroke-dasharray: 6 4; }
+.scene .rs-tree { fill: color-mix(in srgb, var(--mint-strong) 70%, white); }
+.scene .rs-trunk { stroke: #8A6A4F; stroke-width: 2.4; stroke-linecap: round; }
+.scene .rs-flag { stroke: none; }
+.scene .rs-flag.run { fill: var(--run); }
+.scene .rs-flag.bike { fill: var(--bike); }
+.scene .rs-rope { stroke: color-mix(in srgb, var(--swim) 70%, black); stroke-width: 1.2; stroke-dasharray: 3 3; }
+.scene .rs-buoy { fill: var(--bike); stroke: color-mix(in srgb, var(--bike) 60%, black); stroke-width: 1; }
+.scene .rs-buoy-band { stroke: #fff; stroke-width: 1.4; }
+.scene .rs-bob { animation: sc-rs-bob 1.6s ease-in-out infinite alternate; }
+.scene .wave.w2 { opacity: .55; animation-duration: 3.2s; }
+.scene .rs-tz { fill: var(--surface); stroke: var(--line); }
+.scene .rs-grid { stroke: var(--line); stroke-width: 1; stroke-dasharray: 2 4; }
+.scene .rs-elev { fill: color-mix(in srgb, var(--bike) 22%, white); }
+.scene .rs-elev-line { fill: none; stroke: color-mix(in srgb, var(--bike) 80%, black); stroke-width: 2.4; stroke-linejoin: round; }
+@keyframes sc-rs-bob { from { transform: translateY(-1.2px); } to { transform: translateY(1.2px); } }
+
 /* ---------- 키프레임 (transform·opacity만) ---------- */
 @keyframes sc-drift-x { to { transform: translateX(-12px); } }
 .scene .shimmer { animation-name: sc-drift-x-40; }

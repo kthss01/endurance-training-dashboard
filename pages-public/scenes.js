@@ -625,6 +625,161 @@
   }
 
   /* ---------- 재생기: IntersectionObserver·일시정지·정지 화면 ---------- */
+  /* ---------- 8. 대회 장면: 대회 종류(type)마다 다른 코스 (장식 · 반복 재생) ----------
+   * race: { type: 'trail'|'swim'|'duathlon'|'granfondo'|'triathlon', legs:[{ sport, km }], climbM? }
+   * 기록이 아니라 대회 코스(공개 일정의 거리·종목 구성)만 그린다. 움직임 줄이기면 플레이어가 정지 화면으로 둔다. */
+  const sizeOf = el => ({ W: Math.max(300, Math.round(el.clientWidth || 320)), H: 172 });
+  const loopE = (ms, lap) => ((ms || 0) % lap) / lap;
+  const slopeDeg = (samples, x, k = 6) => clamp((Math.atan2(yAt(samples, x + k) - yAt(samples, x - k), 2 * k) * 180) / Math.PI, -28, 28);
+  const kmText = km => (km < 10 && km % 1 ? num(km, 1) : num(km, 1));
+  const ridge = (W, base, amp, seed, cls) => {
+    const pts = Array.from({ length: 9 }, (_, i) => [-20 + (i * (W + 40)) / 8, base - amp * (0.4 + 0.6 * Math.abs(Math.sin(seed + i * 1.7)))]);
+    const s = spline(pts, 8);
+    return `<path d="M${s.map(([x, y]) => `${x.toFixed(1)} ${y.toFixed(1)}`).join('L')}L${W + 20} 172L-20 172Z" class="${cls}"/>`;
+  };
+  const tree = (x, y, s = 1) => `<g transform="translate(${x.toFixed(1)} ${y.toFixed(1)}) scale(${s})"><path d="M0 0V-6" class="rs-trunk"/><path d="M0 -30L-9 -5H9Z" class="rs-tree"/><path d="M0 -36L-6 -18H6Z" class="rs-tree"/></g>`;
+
+  // 트레일런: 능선 실루엣 + 나무 사이로 오르내리는 흙길, 5K·10K 표지
+  function renderTrailRaceScene(el, race) {
+    const { W, H } = sizeOf(el), pad = 16, km = race.legs?.[0]?.km || 10;
+    const id = uid('trl');
+    const pts = [[pad, 136], [W * 0.16, 118], [W * 0.3, 130], [W * 0.46, 98], [W * 0.6, 112], [W * 0.76, 86], [W - pad, 104]];
+    const s = spline(pts, 14);
+    const d = `M${s.map(([x, y]) => `${x.toFixed(1)} ${y.toFixed(1)}`).join('L')}`;
+    const xs = [0.08, 0.22, 0.38, 0.53, 0.68, 0.86].map(f => pad + f * (W - 2 * pad));
+    const trees = xs.map((x, i) => tree(x + (i % 2 ? 10 : -12), yAt(s, x) - 4, i % 2 ? 0.8 : 1)).join('');
+    const mark = (f, t) => { const x = pad + f * (W - 2 * pad), y = yAt(s, x); return `<path d="M${x.toFixed(1)} ${y.toFixed(1)}V${(y - 22).toFixed(1)}" class="pole"/><path d="M${x.toFixed(1)} ${(y - 22).toFixed(1)}h11l-3 4 3 4h-11" class="rs-flag run"/><text x="${(f >= 1 ? x - 2 : x + 2).toFixed(1)}" y="${(y - 25).toFixed(1)}"${f >= 1 ? ' text-anchor="end"' : ''} class="cap strong">${t}</text>`; };
+    const svg = mount(el, W, H, `
+      <defs><clipPath id="${id}"><rect class="rs-clip" x="0" y="0" width="0" height="${H}"/></clipPath></defs>
+      ${ridge(W, 74, 30, 0.4, 'rs-ridge far-r')}${ridge(W, 98, 26, 2.1, 'rs-ridge')}
+      <path d="${d}L${W} ${H}L0 ${H}Z" class="rs-ground"/>${trees}
+      <path d="${d}" class="rs-path"/><path d="${d}" class="rs-path done" clip-path="url(#${id})"/>
+      ${mark(0.5, `${num(km / 2, 1)}K`)}${mark(1, `${num(km, 1)}K`)}
+      <text x="${pad}" y="20" class="cap strong">트레일런 ${kmText(km)}km</text>
+      <text x="${W - pad}" y="20" text-anchor="end" class="cap"><tspan class="n">0.0</tspan>km 지점</text>
+      <g class="rs-runner"><g transform="scale(1.15)">${runnerSide()}</g></g>`);
+    const runner = svg.querySelector('.rs-runner'), clip = svg.querySelector('.rs-clip'), n = svg.querySelector('.n');
+    const LAP = 12000;
+    return {
+      duration: LAP, loop: true, staticMs: LAP * 0.62,
+      frame(p, ms) {
+        const e = loopE(ms, LAP), x = pad + e * (W - 2 * pad), y = yAt(s, x);
+        runner.setAttribute('transform', `translate(${x.toFixed(1)} ${y.toFixed(1)}) rotate(${(slopeDeg(s, x) * 0.6).toFixed(1)})`);
+        clip.setAttribute('width', x.toFixed(1));
+        n.textContent = num(e * km, 1);
+      }
+    };
+  }
+
+  // 수영 대회: 물결 위 부표 라인과 영자, 0 · 중간 · 결승 거리
+  function renderSwimRaceScene(el, race) {
+    const { W, H } = sizeOf(el), pad = 18, km = race.legs?.[0]?.km || 1.5, top = 82, rope = 104;
+    const id = uid('swr');
+    let waves = '';
+    for (let r = 0; r < 3; r++) { let w = ''; for (let x = -24; x < W + 24; x += 14) w += `M${x} ${top + 14 + r * 20} q3.5 -4 7 0 t7 0`; waves += `<path d="${w}" class="wave${r ? ' w2' : ''}"/>`; }
+    const nB = 7;
+    const buoys = Array.from({ length: nB }, (_, i) => { const x = pad + (i * (W - 2 * pad)) / (nB - 1); return `<g transform="translate(${x.toFixed(1)} ${rope})"><g class="rs-bob" style="animation-delay:${(-i * 0.3).toFixed(1)}s"><circle r="${i === 0 || i === nB - 1 ? 6 : 4.5}" class="rs-buoy"/><path d="M-4 -1h8" class="rs-buoy-band"/></g></g>`; }).join('');
+    const lbl = (f, t, anchor) => `<text x="${(pad + f * (W - 2 * pad)).toFixed(1)}" y="${rope + 34}" text-anchor="${anchor}" class="cap">${t}</text>`;
+    const svg = mount(el, W, H, `
+      <defs><clipPath id="${id}"><rect x="0" y="${top}" width="${W}" height="${H - top}"/></clipPath></defs>
+      <circle cx="${W - 40}" cy="38" r="14" class="sun"/>
+      <rect x="0" y="${top}" width="${W}" height="${H - top}" class="sea"/>
+      <g clip-path="url(#${id})">${waves}</g>
+      <path d="M${pad} ${rope}H${W - pad}" class="rs-rope"/>${buoys}
+      ${lbl(0, '출발', 'start')}${lbl(0.5, `${num((km * 1000) / 2)}m`, 'middle')}${lbl(1, `${kmText(km)}km`, 'end')}
+      <text x="${pad}" y="20" class="cap strong">수영 ${kmText(km)}km · 부표 라인</text>
+      <text x="${W - pad}" y="20" text-anchor="end" class="cap"><tspan class="n">0</tspan>m 지점</text>
+      <g class="rs-swimmer"><g transform="scale(1.7)">${swimmerSide()}</g></g>`);
+    const sw = svg.querySelector('.rs-swimmer'), n = svg.querySelector('.n');
+    const LAP = 14000;
+    return {
+      duration: LAP, loop: true, staticMs: LAP * 0.4,
+      frame(p, ms) {
+        const e = loopE(ms, LAP), x = pad + 10 + e * (W - 2 * pad - 20);
+        const bob = Math.sin((ms || 0) / 260) * 1.2;
+        sw.setAttribute('transform', `translate(${x.toFixed(1)} ${(rope + 16 + bob).toFixed(1)})`);
+        n.textContent = num(Math.round(e * km * 1000 / 10) * 10);
+      }
+    };
+  }
+
+  // 듀애슬론: 런 → 바이크 → 런 세 구간(바다 없음), 전환 지점 T1·T2
+  function renderDuathlonRaceScene(el, race) {
+    const { W, H } = sizeOf(el), pad = 12, top = 104, bot = 140;
+    const legs = race.legs?.length === 3 ? race.legs : [{ sport: 'run', km: 5 }, { sport: 'bike', km: 90 }, { sport: 'run', km: 21.1 }];
+    const wts = [1.6, 5, 3], tot = wts.reduce((a, b) => a + b, 0);
+    const x0 = pad, x1 = x0 + ((W - 2 * pad) * wts[0]) / tot, x2 = x1 + ((W - 2 * pad) * wts[1]) / tot, x3 = W - pad;
+    let dots = '';
+    [[x0, x1], [x2, x3]].forEach(([a, b]) => { for (let x = a + 6, k = 0; x < b - 4; x += 11, k++) dots += `<circle cx="${x.toFixed(1)}" cy="${top + 8 + ((k * 7) % 24)}" r="1.4" class="dirt"/>`; });
+    const name = { run: '런', bike: '바이크' };
+    const label = (xa, xb, leg, cls) => `<text x="${((xa + xb) / 2).toFixed(1)}" y="160" text-anchor="middle" class="seg-name ${cls}">${name[leg.sport] || ''} <tspan class="seg-time">${kmText(leg.km)}km</tspan></text>`;
+    const svg = mount(el, W, H, `
+      ${ridge(W, 74, 26, 1.2, 'rs-ridge far-r')}${ridge(W, 96, 18, 3.3, 'rs-ridge')}
+      <rect x="${x0}" y="${top}" width="${(x1 - x0).toFixed(1)}" height="${bot - top}" class="trail"/>
+      <rect x="${x1.toFixed(1)}" y="${top}" width="${(x2 - x1).toFixed(1)}" height="${bot - top}" class="sc-road"/>
+      <path d="M${(x1 + 6).toFixed(1)} ${(top + bot) / 2}H${(x2 - 6).toFixed(1)}" class="road-dash"/>
+      <rect x="${x2.toFixed(1)}" y="${top}" width="${(x3 - x2).toFixed(1)}" height="${bot - top}" class="trail"/>${dots}
+      ${[[x1, 'T1'], [x2, 'T2']].map(([x, t]) => `<rect x="${(x - 13).toFixed(1)}" y="${top - 40}" width="26" height="13" rx="6.5" class="rs-tz"/><text x="${x.toFixed(1)}" y="${top - 30.5}" text-anchor="middle" class="cap strong rs-tz-t">${t}</text><path d="M${x.toFixed(1)} ${top - 26}V${top}" class="post"/>`).join('')}
+      <path d="M${x3 - 3} ${top}V${top - 40}" class="pole"/><path d="M${x3 - 3} ${top - 40}h-12v9h12" class="finish"/>
+      ${label(x0, x1, legs[0], 'run-t')}${label(x1, x2, legs[1], 'bike-t')}${label(x2, x3, legs[2], 'run-t')}
+      <text x="${pad}" y="20" class="cap strong">듀애슬론 · 런 → 바이크 → 런</text>
+      <g class="rs-pos"><g transform="scale(1.2)"><g class="sc-sp sp-run">${runnerSide()}</g><g class="sc-sp sp-bike"><g transform="scale(.8)"><g class="bike">${bikeRider()}</g></g></g></g></g>`);
+    const pos = svg.querySelector('.rs-pos'), run = svg.querySelector('.sp-run'), bike = svg.querySelector('.sp-bike'), bikeEl = svg.querySelector('.bike');
+    const LAP = 14000;
+    return {
+      duration: LAP, loop: true, staticMs: LAP * 0.45,
+      frame(p, ms) {
+        const e = loopE(ms, LAP), x = x0 + 8 + e * (x3 - x0 - 16), onBike = x >= x1 && x < x2;
+        run.classList.toggle('on', !onBike); bike.classList.toggle('on', onBike); bikeEl.classList.toggle('moving', onBike);
+        pos.setAttribute('transform', `translate(${x.toFixed(1)} ${top})`);
+      }
+    };
+  }
+
+  // 그란폰도: 오르막 많은 산악 도로 고도 프로파일, 오르는 자전거와 누적 상승
+  function renderGranfondoRaceScene(el, race) {
+    const { W, H } = sizeOf(el), pad = 14, km = race.legs?.[0]?.km || 100, climb = race.climbM || 0;
+    const f = [[0, 160], [0.1, 152], [0.2, 134], [0.28, 140], [0.4, 112], [0.48, 120], [0.6, 92], [0.68, 102], [0.8, 74], [0.88, 84], [1, 96]];
+    const pts = f.map(([a, y]) => [pad + a * (W - 2 * pad), y]);
+    const s = spline(pts, 12);
+    const d = `M${s.map(([x, y]) => `${x.toFixed(1)} ${y.toFixed(1)}`).join('L')}`;
+    // 누적 상승: 프로파일에서 오르는 높이만 더해 공개된 총 상승(m)에 비례시킨다
+    const rises = [0];
+    for (let i = 1; i < s.length; i++) rises.push(rises[i - 1] + Math.max(0, s[i - 1][1] - s[i][1]));
+    const totalRise = rises[rises.length - 1] || 1;
+    const riseAt = x => { let i = s.findIndex(q => q[0] >= x); if (i < 0) i = s.length - 1; return rises[i] / totalRise; };
+    const peak = s.reduce((a, b) => (b[1] < a[1] ? b : a));
+    let grid = '';
+    for (let y = 70; y <= 160; y += 30) grid += `<path d="M${pad} ${y}H${W - pad}" class="rs-grid"/>`;
+    const svg = mount(el, W, H, `
+      ${grid}
+      <path d="${d}L${W - pad} ${H}L${pad} ${H}Z" class="rs-elev"/><path d="${d}" class="rs-elev-line"/>
+      <path d="M${peak[0].toFixed(1)} ${peak[1].toFixed(1)}V${(peak[1] - 24).toFixed(1)}" class="pole"/><path d="M${peak[0].toFixed(1)} ${(peak[1] - 24).toFixed(1)}h11l-3 4 3 4h-11" class="rs-flag bike"/>
+      <text x="${pad}" y="20" class="cap strong">그란폰도 ${kmText(km)}km</text>
+      ${climb ? `<text x="${W - pad}" y="20" text-anchor="end" class="cap strong bike-c-text">▲ <tspan class="n">0</tspan>m <tspan class="cap">/ ${num(climb)}m 상승</tspan></text>` : ''}
+      <g class="rs-rider"><g transform="scale(.95)"><g class="bike moving">${bikeRider()}</g></g></g>`);
+    const rider = svg.querySelector('.rs-rider'), n = svg.querySelector('.n');
+    const LAP = 15000;
+    return {
+      duration: LAP, loop: true, staticMs: LAP * 0.78,
+      frame(p, ms) {
+        const e = loopE(ms, LAP), x = pad + 6 + e * (W - 2 * pad - 12), y = yAt(s, x);
+        rider.setAttribute('transform', `translate(${x.toFixed(1)} ${y.toFixed(1)}) rotate(${slopeDeg(s, x).toFixed(1)})`);
+        if (n) n.textContent = num(Math.round((riseAt(x) * climb) / 10) * 10);
+      }
+    };
+  }
+
+  function renderRaceScene(el, race) {
+    switch (race?.type) {
+      case 'trail': return renderTrailRaceScene(el, race);
+      case 'swim': return renderSwimRaceScene(el, race);
+      case 'duathlon': return renderDuathlonRaceScene(el, race);
+      case 'granfondo': return renderGranfondoRaceScene(el, race);
+      default: return renderTriathlonScene(el, { decorative: true, minutes: { swim: 2, bike: 5, run: 3 } });
+    }
+  }
+
   function createScenePlayer(card, initialBuild) {
     let build = initialBuild;
     const el = card.querySelector('.scene');
@@ -667,5 +822,5 @@
     return api;
   }
 
-  global.SportScenes = { renderSwimScene, renderBikeScene, renderRunScene, renderTreadmillScene, renderStrengthScene, renderOtherScene, renderEbikeScene, renderRestScene, renderTriathlonScene, createScenePlayer };
+  global.SportScenes = { renderSwimScene, renderBikeScene, renderRunScene, renderTreadmillScene, renderStrengthScene, renderOtherScene, renderEbikeScene, renderRestScene, renderTriathlonScene, renderRaceScene, createScenePlayer };
 })(window);
