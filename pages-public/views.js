@@ -7,21 +7,54 @@ export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;'
 export const dur = min => (min == null ? '–' : Cmp()?.dur(min) ?? `${Math.round(min)}분`);
 export const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-/* ── 대회 일정: 이미 공개 문서(docs/RACE_INTEGRATION.md)에 있는 확정 대회의 날짜·이름만 ──
- * 신청 상태·구간 거리 같은 부가 정보는 코드에 복제하지 않는다(RACE_INTEGRATION.md 2장). */
+/* ── 대회 일정: 접수·신청이 확인된 대회만(후보 제외) ──
+ * 공개 화면에도 나가므로 대회명·날짜·종류·종목 구성만 둔다. 장소 세부·목표 기록·참가비·접수번호는 넣지 않는다.
+ * type: trail | swim | duathlon | granfondo | triathlon — 대회 장면과 포인트 색을 고른다. */
 export const RACES = [
-  { date: '2027-03-28', title: '나주 SUB10 하프 듀애슬론' },
-  { date: '2027-05-02', title: '나주 SUB10 113' },
-  { date: '2027-05-30', title: '군산–새만금 T100' },
+  { date: '2026-12-13', title: '하남 국제 트레일런 페스티벌 10km', type: 'trail', legs: [{ sport: 'run', km: 10 }] },
+  { date: '2027-02-21', title: '안양 전국장거리수영대회 1.5km', type: 'swim', legs: [{ sport: 'swim', km: 1.5 }] },
+  { date: '2027-03-28', title: '나주 SUB10 하프 듀애슬론', type: 'duathlon', legs: [{ sport: 'run', km: 5 }, { sport: 'bike', km: 90 }, { sport: 'run', km: 21.1 }] },
+  { date: '2027-04-10', title: '스캇 백두대간챌린지 그란폰도 A', type: 'granfondo', legs: [{ sport: 'bike', km: 99.9 }], climbM: 2174 },
+  { date: '2027-05-02', title: '나주 SUB10 113', type: 'triathlon', legs: [{ sport: 'swim', km: 2 }, { sport: 'bike', km: 90 }, { sport: 'run', km: 21.1 }] },
+  { date: '2027-05-30', title: '군산–새만금 T100', type: 'triathlon', legs: [{ sport: 'swim', km: 2 }, { sport: 'bike', km: 80 }, { sport: 'run', km: 18 }] },
 ];
+// 종류별 이름·포인트 색(DESIGN.md 종목 색)·장면 캡션
+export const RACE_TYPE = {
+  trail: { label: '트레일런', color: 'run' },
+  swim: { label: '수영', color: 'swim' },
+  duathlon: { label: '듀애슬론', color: 'bike' },
+  granfondo: { label: '그란폰도', color: 'bike' },
+  triathlon: { label: '철인3종', color: 'swim' },
+};
+const LEG_NAME = { swim: '수영', bike: '바이크', run: '런' };
+const fmtKm = km => `${String(km).replace(/\.0$/, '')}km`;
+// 종목 구성 한 줄: "런 5km · 바이크 90km · 런 21.1km", 그란폰도는 상승 고도까지
+export function raceLegs(r) {
+  if (r.type === 'trail') return `트레일 ${fmtKm(r.legs[0].km)}`;
+  const legs = r.legs.map(l => `${LEG_NAME[l.sport]} ${fmtKm(l.km)}`).join(' · ');
+  return r.climbM ? `${fmtKm(r.legs[0].km)} · 상승 ${r.climbM.toLocaleString('ko-KR')}m` : legs;
+}
+const legBadges = r => r.legs.map(l => Cmp()?.sportBadge(l.sport, null, { size: 'sm' }) ?? '').join('');
 
 // 오늘 날짜(Asia/Seoul)를 YYYY-MM-DD로
 export function todayKst(now = new Date()) {
   return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Seoul', year: 'numeric', month: '2-digit', day: '2-digit' }).format(now);
 }
 const dayNum = date => Date.UTC(...date.split('-').map((v, i) => (i === 1 ? v - 1 : +v))) / 864e5;
+// 지난 대회는 빼고(당일은 남김) 남은 일수를 붙인다
 export function upcomingRaces(today = todayKst()) {
   return RACES.filter(r => r.date >= today).map(r => ({ ...r, days: Math.round(dayNum(r.date) - dayNum(today)) }));
+}
+// D-day 문구: 당일 D-DAY, 7일 이내면 "D-2 · 이번 주 일요일"(월~일 주 기준, 넘어가면 다음 주)
+const WD = '일월화수목금토';
+export function ddayText(r, today = todayKst()) {
+  if (r.days === 0) return { tag: 'D-DAY', soon: true, when: '오늘' };
+  const tag = `D-${r.days}`;
+  if (r.days > 7) return { tag, soon: false, when: '' };
+  const wd = new Date(`${r.date}T12:00:00Z`).getUTCDay();
+  const todayWd = (new Date(`${today}T12:00:00Z`).getUTCDay() + 6) % 7; // 월=0
+  const sameWeek = r.days <= 6 - todayWd;
+  return { tag, soon: true, when: `${sameWeek ? '이번 주' : '다음 주'} ${WD[wd]}요일` };
 }
 const dotDate = date => date.replace(/-/g, '. ');
 
@@ -54,7 +87,13 @@ export function mountScene(card, build) {
   player.card = card;
   if (reducedMotion()) player.setStatic(true);
   if ('IntersectionObserver' in window) {
-    const io = new IntersectionObserver(entries => entries.forEach(e => player.setVisible(e.isIntersecting)), { threshold: 0.2 });
+    // 숨은 상태(폭 0)에서 그린 장면은 처음 보일 때 실제 폭으로 다시 그린다
+    let builtW = card.querySelector('.scene').clientWidth;
+    const io = new IntersectionObserver(entries => entries.forEach(e => {
+      const w = card.querySelector('.scene')?.clientWidth || 0;
+      if (e.isIntersecting && w && Math.abs(w - builtW) > 16) { builtW = w; player.rebuild?.(); }
+      player.setVisible(e.isIntersecting);
+    }), { threshold: 0.2 });
     io.observe(card);
     player.disconnect = () => { io.disconnect(); player.setVisible(false); };
   } else {
@@ -81,13 +120,30 @@ addEventListener('resize', () => {
   resizeTimer = setTimeout(() => players.forEach(p => p.rebuild?.()), 200);
 });
 
-/* ── 로그인 화면: 철인3종 통합 장면(장식) ── */
-export function renderLoginScene(card) {
+// 예전 scenes.js가 캐시에 남아 대회 장면 함수가 없으면 철인3종 장식 장면으로 대신한다
+const raceScene = (el, race) => (window.SportScenes.renderRaceScene
+  ? window.SportScenes.renderRaceScene(el, race)
+  : window.SportScenes.renderTriathlonScene(el, { decorative: true, minutes: { swim: 2, bike: 5, run: 3 } }));
+
+/* ── 로그인 화면: 다음 대회 종류의 코스 장면(장식). 다음 대회가 없으면 철인3종 ── */
+const SCENE_CAP = {
+  trail: '<span class="cmp-sp-run">TRAIL RUN</span>',
+  swim: '<span class="cmp-sp-swim">OPEN WATER SWIM</span>',
+  duathlon: '<span class="cmp-sp-run">RUN</span> → <span class="cmp-sp-bike">BIKE</span> → <span class="cmp-sp-run">RUN</span>',
+  granfondo: '<span class="cmp-sp-bike">GRAN FONDO · CLIMB</span>',
+  triathlon: '<span class="cmp-sp-swim">SWIM</span> → <span class="cmp-sp-bike">BIKE</span> → <span class="cmp-sp-run">RUN</span>',
+};
+export function renderLoginScene(card, today = todayKst()) {
+  stopScenes(card);
+  const [next] = upcomingRaces(today);
+  const race = next || { type: 'triathlon', title: '철인3종', legs: [] };
   const scene = card.querySelector('.scene');
-  // 구간 길이는 하프 철인 코스의 예상 소요 비율을 흉내 낸 장식값이다(실제 기록 아님)
-  mountScene(card, el => window.SportScenes.renderTriathlonScene(el, {
-    decorative: true, minutes: { swim: 2, bike: 5, run: 3 },
-  }));
+  card.dataset.race = race.type;
+  card.setAttribute('aria-label', `${race.title} 코스 장식 그림${next ? ` · ${raceLegs(race)}` : ''}`);
+  const cap = card.querySelector('.scene-cap');
+  if (cap) cap.innerHTML = SCENE_CAP[race.type] || SCENE_CAP.triathlon;
+  // 장면은 대회 코스의 종목 구성만 흉내 낸 장식이다(실제 기록 아님)
+  mountScene(card, el => raceScene(el, race));
   scene.setAttribute('aria-hidden', 'true');
 }
 
@@ -97,39 +153,53 @@ function ddayRing(days, size = 58) {
   const off = c * Math.min(days / 180, 1); // 180일을 한 바퀴로 보고 남은 만큼 비움
   return `<svg viewBox="0 0 ${size} ${size}" aria-hidden="true"><circle class="t" cx="${size / 2}" cy="${size / 2}" r="${r}"/><circle class="f" cx="${size / 2}" cy="${size / 2}" r="${r}" stroke-dasharray="${c.toFixed(1)}" stroke-dashoffset="${off.toFixed(1)}"/></svg>`;
 }
+const ringCenter = r => (r.days === 0 ? '<span class="dday-now"><b>D-DAY</b></span>' : `<span><b data-countup="${r.days}">${r.days}</b><small>DAYS</small></span>`);
+const ringLabel = r => (r.days === 0 ? `오늘 ${r.title}` : `${r.title}까지 ${r.days}일`);
+const metaLine = (r, today) => { const t = ddayText(r, today); return `${dotDate(r.date)} · <b class="dd-tag${t.soon ? ' is-soon' : ''}">${t.tag}${t.when ? ` · ${t.when}` : ''}</b>`; };
+const typeChip = r => `<span class="race-type rt-${RACE_TYPE[r.type]?.color || 'mint'}">${esc(RACE_TYPE[r.type]?.label || '')}</span>`;
+
 export function renderRaceCard(el, today = todayKst()) {
   const list = upcomingRaces(today);
   if (!list.length) { el.hidden = true; return; }
   const [next, ...rest] = list;
   el.hidden = false;
+  el.dataset.race = next.type;
   el.innerHTML = `
     <div class="card-head"><div><p class="eyebrow">NEXT RACE</p><h2>다음 대회까지</h2></div><svg class="ico race-flag" aria-hidden="true"><use href="#i-flag"/></svg></div>
-    <div class="race-next">
-      <div class="dday-ring race-ring" role="img" aria-label="${esc(next.title)}까지 ${next.days}일">${ddayRing(next.days, 88)}<span><b data-countup="${next.days}">${next.days}</b><small>DAYS</small></span></div>
-      <div><strong>${esc(next.title)}</strong><span class="meta">${dotDate(next.date)} · D-${next.days}</span></div>
+    <div class="race-next${next.days <= 7 ? ' is-soon' : ''}">
+      <div class="dday-ring race-ring" role="img" aria-label="${esc(ringLabel(next))}">${ddayRing(next.days, 88)}${ringCenter(next)}</div>
+      <div>${typeChip(next)}<strong>${esc(next.title)}</strong><span class="race-legs">${legBadges(next)}<small>${esc(raceLegs(next))}</small></span><span class="meta">${metaLine(next, today)}</span></div>
     </div>
-    ${rest.length ? `<ul class="race-more">${rest.map(r => `<li><span class="tnum">D-${r.days}</span>${esc(r.title)}<small>${dotDate(r.date)}</small></li>`).join('')}</ul>` : ''}`;
+    ${rest.length ? `<ul class="race-more">${rest.map(r => `<li class="rt-${RACE_TYPE[r.type]?.color}"><span class="tnum">D-${r.days}</span><span class="rm-name">${esc(r.title)}</span><small>${dotDate(r.date)} · ${esc(raceLegs(r))}</small></li>`).join('')}</ul>` : ''}`;
   countIn(el);
 }
 export function renderSideRace(el, today = todayKst()) {
   const [next] = upcomingRaces(today);
   if (!next) { el.hidden = true; return; }
   el.hidden = false;
-  el.innerHTML = `<div class="dday-ring" role="img" aria-label="${esc(next.title)}까지 ${next.days}일">${ddayRing(next.days)}<span>${next.days}<small>DAYS</small></span></div>
-    <div><strong>${esc(next.title)}</strong><span class="meta">${dotDate(next.date)} · D-${next.days}</span></div>`;
+  const t = ddayText(next, today);
+  el.innerHTML = `<div class="dday-ring" role="img" aria-label="${esc(ringLabel(next))}">${ddayRing(next.days)}${next.days === 0 ? '<span class="dday-now">D-DAY</span>' : `<span>${next.days}<small>DAYS</small></span>`}</div>
+    <div><strong>${esc(next.title)}</strong><span class="meta">${dotDate(next.date)} · ${t.tag}${t.when ? ` · ${t.when}` : ''}</span></div>`;
 }
 
 /* 로그인 후 상세 화면: 다음 대회 링 + 이후 대회 목록(로그인 전과 같은 RACES를 쓴다) */
 export function renderRaceStrip(el, today = todayKst()) {
+  stopScenes(el);
   const list = upcomingRaces(today);
   if (!list.length) { el.hidden = true; return; }
   el.hidden = false;
   el.innerHTML = `
     <div class="card-head"><div><p class="eyebrow">RACES</p><h2 id="race-strip-title">대회 일정</h2></div><svg class="ico race-flag" aria-hidden="true"><use href="#i-flag"/></svg></div>
     <ol class="race-strip">${list.map((r, i) => i === 0
-      ? `<li class="race next"><div class="dday-ring" role="img" aria-label="${esc(r.title)}까지 ${r.days}일">${ddayRing(r.days)}<span><b data-countup="${r.days}">${r.days}</b><small>DAYS</small></span></div><div><p class="race-label">다음 대회</p><strong>${esc(r.title)}</strong><small>${dotDate(r.date)} · D-${r.days}</small></div></li>`
-      : `<li class="race"><span class="dd tnum">D-${r.days}</span><strong>${esc(r.title)}</strong><small>${dotDate(r.date)}</small></li>`).join('')}</ol>`;
+      ? `<li class="race next${r.days <= 7 ? ' is-soon' : ''}" data-race="${r.type}">
+          <div class="race-next-head"><div class="dday-ring" role="img" aria-label="${esc(ringLabel(r))}">${ddayRing(r.days)}${ringCenter(r)}</div>
+          <div><p class="race-label">다음 대회 · ${esc(RACE_TYPE[r.type]?.label || '')}</p><strong>${esc(r.title)}</strong><small>${metaLine(r, today)}</small></div></div>
+          <div class="race-scene scene-card"><div class="scene" aria-hidden="true"></div></div>
+          <p class="race-legs on-dark">${legBadges(r)}<small>${esc(raceLegs(r))}</small></p></li>`
+      : `<li class="race rt-${RACE_TYPE[r.type]?.color}"><span class="rs-top"><span class="dd tnum">D-${r.days}</span><span class="race-legs">${legBadges(r)}</span></span>${typeChip(r)}<strong>${esc(r.title)}</strong><small>${dotDate(r.date)} · ${esc(raceLegs(r))}</small></li>`).join('')}</ol>`;
   countIn(el);
+  const card = el.querySelector('.race.next .race-scene');
+  if (card) mountScene(card, sceneEl => raceScene(sceneEl, list[0]));
 }
 
 /* ── 공개 요약: 종목 아이콘·카드·링 ──
