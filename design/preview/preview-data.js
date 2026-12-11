@@ -73,4 +73,21 @@ const SPARSE = `합성 예시 — 아직 하루 기록이 없는 주
 ## 메모
 • 이번 주 기록은 주말에 정리 예정`;
 
-export const BODIES = { week: WEEK, weekend: WEEKEND, sparse: SPARSE, empty: '' };
+// 식단이 풍부한 주: 시각·맥락·아침 기본 구성·사진 링크(가짜 주소)·보급 탄수화물이 적힌 경우
+const RICH_MEALS = [
+  '• 식사: 아침 07:10 아침 기본(고구마·달걀·사과) (좋음), 점심 12:20 동료들과 비빔밥 · 된장국 (보통), 저녁 19:00 집에서 닭가슴살 샐러드 (좋음) https://example.com/meal-photo-1',
+  '• 식사: 아침 06:15 아침 기본 (좋음), 점심 12:10 동료들과 김밥 (아쉬움), 저녁 18:20 외식 국수 (보통) 속 더부룩, 간식 21:30 바나나',
+  '• 식사: 아침 06:40 아침 기본 (아주 좋음), 점심 12:30 회사 구내식당 제육 덮밥 (보통), 보급 19:50 젤 1개 탄수화물 25g 속 편안, 저녁 21:00 집에서 두부 조림 (좋음)',
+  '• 식사: 아침 기본 (좋음), 점심 12:15 동료들과 쌀국수 (좋음), 저녁 18:30 외식 (나쁨) 사진 있음',
+  '• 식사: 아침 06:30 아침 기본 (좋음), 점심 (미기록), 저녁 20:40 집에서 연어 덮밥 (좋음) https://example.com/meal-photo-2',
+  '• 식사: 아침 08:00 오트밀 · 블루베리 (보통), 보급 15:40 젤 2개 · 이온음료 500ml · 시간당 50g, 저녁 18:30 파스타 (아주 좋음)',
+  '• 식사: 점심 11:30 브런치 (좋음), 간식 16:00 요거트, 저녁 (미기록)',
+];
+let mealIndex = 0;
+const RICH = WEEK.replace(/^• 식사: .*$/gm, () => RICH_MEALS[mealIndex++]);
+// 평가가 하나도 적히지 않은 주: 민트밥은 "평가 전"(회색·반투명)이어야 한다
+const UNRATED = RICH.replace(/\s*\((아주 좋음|좋음|보통|아쉬움|나쁨)\)/g, '');
+// 식단 줄이 없는 주: 식단 섹션은 "기록 대기"
+const NO_MEAL = WEEK.replace(/^• 식사: .*\n/gm, '');
+
+export const BODIES = { week: WEEK, weekend: WEEKEND, sparse: SPARSE, empty: '', meals: RICH, unrated: UNRATED, nomeal: NO_MEAL };
