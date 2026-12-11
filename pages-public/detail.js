@@ -85,10 +85,14 @@ function clearReport() {
 
 // 상세 기록 body(문자열)를 섹션 컴포넌트로 그린다. body 구조는 바꾸지 않고 report.js에서 읽어 변환한다.
 function showReport(body) {
-  const { period } = renderReport(report, body);
-  dashboardSub.textContent = period ? `기록 범위 · ${period}` : '';
-  dashboardSub.hidden = !period;
-  updateNav();
+  // 여러 주가 담긴 body면 주차를 바꿀 때마다 다시 불린다
+  renderReport(report, body, {
+    onRender({ period }) {
+      dashboardSub.textContent = period ? `기록 범위 · ${period}` : '';
+      dashboardSub.hidden = !period;
+      updateNav();
+    },
+  });
 }
 
 async function initialize() {

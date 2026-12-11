@@ -309,7 +309,7 @@ const badge = (sport, sub, size) => Cmp()?.sportBadge(sport, sub, size ? { size 
 const fmtKm = (km, sport) => (km == null ? '–' : sport === 'swim' && km < 10 ? `${Math.round(km * 1000).toLocaleString('ko-KR')}m` : `${km.toFixed(1)}km`);
 
 /* ① 주간 헤드라인: 종목 링(시간 비중) + 핵심 숫자 카운트업 + 철인3종 장면 */
-function headline(model, st) {
+function headline(model, st, latest = true) {
   const S = 220, cx = S / 2, W = 15, gap = 5;
   const active = SPORTS.filter(s => st.bySport[s].minutes > 0);
   const rings = SPORTS.map((s, i) => {
@@ -341,7 +341,7 @@ function headline(model, st) {
   const tri = st.bySport.swim.minutes + st.bySport.bike.minutes + st.bySport.run.minutes > 0;
   const intro = model.intro.length ? `<p class="hl-intro">${model.intro.map(esc).join('<br>')}</p>` : '';
   return section('overview', 'hl-card', `
-    ${head('THIS WEEK', '주간 헤드라인', 'overview', `<span class="chip">${esc(periodLabel(model) || '기간 미확인')}</span>`)}
+    ${head(latest ? 'THIS WEEK' : 'WEEK', '주간 헤드라인', 'overview', `<span class="chip">${esc(periodLabel(model) || '기간 미확인')}</span>`)}
     ${intro}
     <div class="hl-grid">
       <div class="ring-wrap hl-ring">${ringBox}<ul class="ring-list">${list}</ul></div>
@@ -692,12 +692,57 @@ function others(model) {
 
 /* ═════════════════════ 4. 그리기·움직임 ═════════════════════ */
 
-export function renderReport(container, body) {
+/* ── 여러 주 body: "# " 줄(H1)마다 한 주. 맨 앞이 최신 주. H1이 하나 이하면 지금처럼 한 주로 그린다 ── */
+export function splitWeeks(body) {
+  const lines = String(body ?? '').split(/\r?\n/);
+  const heads = lines.map((l, i) => (/^#\s/.test(l) ? i : -1)).filter(i => i >= 0);
+  if (heads.length < 2) return [{ title: null, body: String(body ?? ''), latest: true }];
+  const pre = lines.slice(0, heads[0]).join('\n').trim();
+  return heads.map((h, k) => {
+    const title = lines[h].replace(/^#\s+/, '').trim();
+    let text = lines.slice(h + 1, k + 1 < heads.length ? heads[k + 1] : lines.length).join('\n');
+    if (k === 0 && pre) text = `${pre}\n${text}`;
+    const no = /(\d+)\s*주차/.exec(title);
+    const period = /[·•]\s*([^()]+?)\s*(?:[(（]|$)/.exec(title)?.[1]?.trim() ?? null;
+    return { title, body: text, latest: k === 0, weekNo: no ? Number(no[1]) : null, period, live: /진행\s*중/.test(title) };
+  });
+}
+
+const WEEK_KEY = 'report-week';
+function pickWeek(weeks) {
+  const fromHash = /(?:^|[#&])week=(\d+)/.exec(location.hash)?.[1];
+  if (fromHash) {
+    const i = weeks.findIndex(w => String(w.weekNo) === fromHash);
+    if (i >= 0) return i;
+  }
+  let saved = null;
+  try { saved = sessionStorage.getItem(WEEK_KEY); } catch { /* 저장소를 못 쓰면 최신 주 */ }
+  const i = weeks.findIndex(w => w.title === saved);
+  return i >= 0 ? i : 0;
+}
+
+// 주차 선택: 주차명·기간·진행 중 + 적힌 운동 시간만 더한 미니 막대
+function weekPicker(weeks, current) {
+  const totals = weeks.map(w => summarize(parseBody(w.body)).totalMin);
+  const max = Math.max(...totals, 1);
+  return `<nav class="wk-picker" aria-label="주차 선택"><p class="wk-label">주차</p><div class="wk-list">${weeks.map((w, i) => {
+    const name = w.weekNo != null ? `${w.weekNo}주차` : w.title;
+    const total = totals[i];
+    return `<button type="button" class="wk-chip${i === current ? ' is-on' : ''}" data-week="${i}" aria-pressed="${i === current}" title="${esc(w.title)}">
+      <span class="wk-top"><b>${esc(name)}</b>${w.live ? '<span class="wk-live">진행 중</span>' : w.latest ? '<span class="wk-live is-latest">최신</span>' : ''}</span>
+      ${w.period ? `<small class="wk-period">${esc(w.period)}</small>` : ''}
+      <span class="wk-meter"><span class="wk-bar" aria-hidden="true"><i style="--p:${(total / max).toFixed(3)}"></i></span><small class="tnum">${total ? dur(Math.round(total)) : '–'}</small></span>
+    </button>`;
+  }).join('')}</div></nav>`;
+}
+
+function renderWeek(container, week, picker) {
   stopScenes(container);
-  const model = parseBody(body);
+  const model = parseBody(week.body);
   const st = summarize(model);
   container.innerHTML = [
-    headline(model, st),
+    picker,
+    headline(model, st, week.latest),
     planActual(model, st),
     training(model, st),
     timeline(model),
@@ -708,7 +753,46 @@ export function renderReport(container, body) {
   ].join('');
   container.hidden = false;
   hydrate(container, model, st);
-  return { model, summary: st, period: periodLabel(model) };
+  return { model, summary: st, period: periodLabel(model), week };
+}
+
+/**
+ * 상세 기록을 그린다. 여러 주가 담긴 body면 주차 선택 칩을 헤드라인 위에 두고, 고르면 그 주로 다시 그린다.
+ * opts.onRender(result): 처음 그릴 때와 주를 바꿀 때마다 불린다(부제·탐색 갱신용).
+ */
+export function renderReport(container, body, opts = {}) {
+  const weeks = splitWeeks(body);
+  const multi = weeks.length > 1;
+  let current = multi ? pickWeek(weeks) : 0;
+  const draw = () => {
+    const result = renderWeek(container, weeks[current], multi ? weekPicker(weeks, current) : '');
+    result.weeks = weeks;
+    // 좁은 화면에서 칩 줄이 가로로 넘치면 고른 칩이 보이도록 옮긴다
+    const list = container.querySelector('.wk-list');
+    const on = list?.querySelector('.wk-chip.is-on');
+    if (list && on && list.scrollWidth > list.clientWidth) list.scrollLeft = Math.max(0, on.offsetLeft - 8);
+    opts.onRender?.(result);
+    return result;
+  };
+  if (multi && !container.dataset.weekBound) {
+    container.dataset.weekBound = '1';
+    container.addEventListener('click', e => {
+      const btn = e.target.closest('.wk-chip');
+      if (!btn || !container.contains(btn)) return;
+      container.__weekSelect?.(Number(btn.dataset.week));
+    });
+  }
+  // 같은 컨테이너에 다시 그릴 때(로그인 재확인 등) 최신 body의 선택 함수로 바꿔 끼운다
+  container.__weekSelect = multi ? (i => {
+    if (i === current || !weeks[i]) return;
+    current = i;
+    try { sessionStorage.setItem(WEEK_KEY, weeks[i].title); } catch { /* 무시 */ }
+    // #week=N 으로 들어왔다면 주소도 고른 주로 맞춘다(새로 고침 시 해시가 우선하므로)
+    if (/(?:^|[#&])week=\d+/.test(location.hash) && weeks[i].weekNo != null) history.replaceState(null, '', `#week=${weeks[i].weekNo}`);
+    draw();
+    container.querySelector(`.wk-chip[data-week="${i}"]`)?.focus({ preventScroll: true });
+  }) : null;
+  return draw();
 }
 
 function hydrate(root, model, st) {

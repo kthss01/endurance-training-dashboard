@@ -225,6 +225,26 @@
 .tl-meal-link, .tl-notes { margin: 8px 0 0; font-size: .78rem; color: var(--muted); }
 .tl-meal-link a { color: var(--mint-strong); font-weight: 700; }
 
+/* 주차 선택(여러 주가 담긴 body): 헤드라인 위 칩 줄, 좁은 화면은 가로 스크롤 */
+.wk-picker { display: flex; align-items: center; gap: 10px; margin: 0 0 14px; }
+.wk-label { margin: 0; flex: none; font-size: .7rem; font-weight: 700; letter-spacing: .14em; color: var(--muted); }
+.wk-list { position: relative; display: flex; gap: 8px; min-width: 0; overflow-x: auto; padding: 3px; scrollbar-width: thin; }
+.wk-chip { flex: none; display: grid; gap: 3px; min-width: 150px; text-align: left; font: inherit; color: var(--ink); cursor: pointer; padding: 9px 12px; border-radius: 14px; border: 0; background: var(--surface); box-shadow: 0 0 0 1px var(--line), var(--shadow); }
+.wk-chip:hover { box-shadow: 0 0 0 1.5px var(--mint), var(--shadow); }
+.wk-chip:focus-visible { outline: 2px solid var(--mint-strong); outline-offset: 2px; }
+.wk-chip.is-on { background: var(--sidebar); color: #fff; box-shadow: none; }
+.wk-top { display: flex; align-items: center; gap: 6px; font-size: .88rem; }
+.wk-live { font-size: .64rem; font-weight: 700; padding: 1px 7px; border-radius: 99px; background: #E2F6EC; color: #1F7A4F; }
+.wk-live.is-latest { background: var(--bg); color: var(--muted); }
+.wk-chip.is-on .wk-live { background: var(--mint); color: var(--sidebar); }
+.wk-period { font-size: .72rem; color: var(--muted); }
+.wk-chip.is-on .wk-period, .wk-chip.is-on .wk-meter small { color: var(--side-ink, #B9D3CB); }
+.wk-meter { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px; align-items: center; }
+.wk-meter small { font-size: .7rem; color: var(--muted); }
+.wk-bar { height: 5px; border-radius: 3px; background: var(--bg-deep); overflow: hidden; }
+.wk-chip.is-on .wk-bar { background: rgba(255, 255, 255, .16); }
+.wk-bar i { display: block; height: 100%; width: calc(var(--p) * 100%); background: var(--mint); border-radius: 3px; }
+
 /* ⑤ 식단: 주간 띠(mini 민트밥) → 아침 기본 → 숫자 → 하루 끼니 타임라인 카드 */
 .ml-week { list-style: none; margin: 0 0 12px; padding: 0; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 6px; }
 .ml-week a, .ml-week .is-empty { display: grid; justify-items: center; gap: 2px; padding: 8px 4px 6px; border-radius: 12px; background: var(--bg); color: inherit; text-decoration: none; font-size: .76rem; }
@@ -328,6 +348,8 @@
   .tl-kind { grid-column: 3; justify-self: start; }
   .tl-axis span:nth-child(even) { display: none; }
   .ml-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .wk-label { display: none; }
+  .wk-chip { min-width: 132px; }
   .ml-metrics .metric:last-child { grid-column: auto; }
   .ml-week { gap: 4px; }
   .ml-week a, .ml-week .is-empty { padding: 6px 0 4px; }
