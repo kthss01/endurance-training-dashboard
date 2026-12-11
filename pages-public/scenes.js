@@ -172,8 +172,8 @@
     if (indoor) {
       const slot = (right - left) / n, avg = w.avgPowerW;
       const hOf = v => (v / max) * (base - top);
-      const bars = cls => series.map((v, i) => `<rect x="${(left + i * slot + 1.5).toFixed(1)}" y="${(base - hOf(v)).toFixed(1)}" width="${(slot - 3).toFixed(1)}" height="${(hOf(v) + 10).toFixed(1)}" rx="5" class="${cls}${cls === 'bar' && v >= avg * 1.1 ? ' hot' : ''}"/>`).join('');
-      back = bars('bar-base'); front = bars('bar');
+      const bars = cls => series.map((v, i) => `<rect x="${(left + i * slot + 1.5).toFixed(1)}" y="${(base - hOf(v)).toFixed(1)}" width="${(slot - 3).toFixed(1)}" height="${(hOf(v) + 10).toFixed(1)}" rx="5" class="${cls}${cls === 'sc-bar' && v >= avg * 1.1 ? ' hot' : ''}"/>`).join('');
+      back = bars('bar-base'); front = bars('sc-bar');
       const pts = series.map((v, i) => [left + (i + 0.5) * slot, base - hOf(v)]);
       samples = spline([[left, pts[0][1]], ...pts, [right, pts[n - 1][1]]], 8);
       const ay = (base - hOf(avg)).toFixed(1);
@@ -299,7 +299,7 @@
     }
     const st = r => `<rect x="${cx - a - r}" y="${cy - r}" width="${2 * a + 2 * r}" height="${2 * r}" rx="${r}"`;
     const svg = mount(el, 320, 170, `
-      ${st(66)} class="track"/>${st(57)} class="lane-line"/>${st(48)} class="lane-line"/>${st(38)} class="infield"/>
+      ${st(66)} class="sc-track"/>${st(57)} class="lane-line"/>${st(48)} class="lane-line"/>${st(38)} class="infield"/>
       <path d="M${cx + 30} ${cy + 38}V${cy + 66}" class="start-line"/>
       <text x="${cx}" y="${cy + 4}" text-anchor="middle" class="count run-c-text bump"><tspan class="n">0</tspan><tspan class="u">바퀴</tspan></text>
       <text x="${cx}" y="${cy + 20}" text-anchor="middle" class="cap">400m 트랙 · ${num(d.totalKm, 1)}km</text>
@@ -545,7 +545,7 @@
       <g transform="translate(${pad} 28)"><rect width="${W - 2 * pad}" height="6" rx="3" class="prog-fill"/></g>`}${sticks}
       <rect x="${x0}" y="${top}" width="${(x1 - x0).toFixed(1)}" height="${bot - top}" class="sea"/>
       <g clip-path="url(#${id})"><path d="${waves}" class="wave"/></g>
-      <rect x="${x1.toFixed(1)}" y="${top}" width="${(x2 - x1).toFixed(1)}" height="${bot - top}" class="road"/>
+      <rect x="${x1.toFixed(1)}" y="${top}" width="${(x2 - x1).toFixed(1)}" height="${bot - top}" class="sc-road"/>
       <path d="M${(x1 + 6).toFixed(1)} ${(top + bot) / 2}H${(x2 - 6).toFixed(1)}" class="road-dash"/>
       <rect x="${x2.toFixed(1)}" y="${top}" width="${(x3 - x2).toFixed(1)}" height="${bot - top}" class="trail"/>${dots}
       <text x="${x1.toFixed(1)}" y="${top - 30}" text-anchor="middle" class="cap">T1</text><path d="M${x1.toFixed(1)} ${top - 26}V${top}" class="post"/>
@@ -554,7 +554,7 @@
       <g transform="translate(${x3 - 22} ${top - 20})"><path d="M0 0H9" class="tape tape-l"/></g><g transform="translate(${x3 - 3} ${top - 20})"><path d="M0 0H-10" class="tape tape-r"/></g>
       ${[x1, x2].map((tx, k) => `<g class="confetti cf-${k}" transform="translate(${tx.toFixed(1)} ${top - 8})">${confetti}</g>`).join('')}
       ${label(x0, x1, '수영', swim, 'swim-t')}${label(x1, x2, '라이딩', bike, 'bike-t')}${label(x2, x3, '러닝', run, 'run-t')}
-      <g class="tri-pos"><g transform="scale(1.2)"><g class="sp sp-swim">${swimmerSide()}</g><g class="sp sp-bike"><g transform="scale(.8)"><g class="bike">${bikeRider()}</g></g></g><g class="sp sp-run">${runnerSide()}</g></g></g>`);
+      <g class="tri-pos"><g transform="scale(1.2)"><g class="sc-sp sp-swim">${swimmerSide()}</g><g class="sc-sp sp-bike"><g transform="scale(.8)"><g class="bike">${bikeRider()}</g></g></g><g class="sc-sp sp-run">${runnerSide()}</g></g></g>`);
     const pos = svg.querySelector('.tri-pos'), fill = svg.querySelector('.prog-fill');
     const sp = { swim: svg.querySelector('.sp-swim'), bike: svg.querySelector('.sp-bike'), run: svg.querySelector('.sp-run') };
     const bikeEl = svg.querySelector('.sp-bike .bike'), nEl = svg.querySelector('.n'), pctEl = svg.querySelector('.pct');

@@ -1,3 +1,5 @@
+import { renderLoginScene, renderPublicSummary, renderRaceCard, renderSideRace } from './views.js';
+
 const login = document.querySelector('#login');
 const logout = document.querySelector('#logout');
 const status = document.querySelector('#status');
@@ -40,8 +42,12 @@ function showDashboard(show, message = '') {
     navLinks.forEach((link, index) => link.classList.toggle('active', index === 0));
   }
 }
-const publicSummary = document.querySelector('#public-summary');
-const publicStatus = document.querySelector('#public-status');
+// 공개 요약은 로그인 화면과 대시보드 두 곳에 같은 모양으로 그린다
+const publicSummaries = [...document.querySelectorAll('.public-summary')];
+const publicStatuses = [...document.querySelectorAll('.public-status')];
+function setPublicStatus(text) {
+  publicStatuses.forEach(node => { node.textContent = text; });
+}
 const sharing = document.querySelector('#sharing');
 const form = document.querySelector('#sharing-form');
 const fields = document.querySelector('#sharing-fields');
@@ -63,16 +69,17 @@ function summaryLines(data) {
 }
 
 function renderPublic(data) {
-  const lines = summaryLines(data);
-  publicSummary.replaceChildren(...lines.map(line => {
-    const item = document.createElement('li');
-    item.textContent = line;
-    return item;
-  }));
-  publicSummary.hidden = lines.length === 0;
-  publicStatus.hidden = lines.length > 0;
-  publicStatus.textContent = '공개 승인된 훈련 요약이 아직 없습니다.';
+  // 공개 문서에서 정해진 키만 넘긴다(다른 값은 화면에 쓰지 않음)
+  const shown = Object.fromEntries(metrics.filter(([key]) => Number.isFinite(data[key])).map(([key]) => [key, data[key]]));
+  const visible = publicSummaries.map(el => renderPublicSummary(el, shown)).some(Boolean);
+  publicStatuses.forEach(node => { node.hidden = visible; });
+  setPublicStatus('공개 승인된 훈련 요약이 아직 없습니다.');
 }
+
+// 로그인 전 첫인상: 장식용 철인3종 장면, 다음 대회 D-day(공개 일정만)
+renderLoginScene(document.querySelector('.login-scene'));
+renderRaceCard(document.querySelector('#login-race'));
+renderSideRace(document.querySelector('#side-race'));
 
 function populateFields(data) {
   fields.replaceChildren();
@@ -271,7 +278,7 @@ async function initialize() {
   dbSdk.onSnapshot(publicRef, snapshot => {
     renderPublic(snapshot.data() ?? {});
   }, () => {
-    publicStatus.textContent = '공개 운동 요약을 불러오지 못했습니다.';
+    setPublicStatus('공개 운동 요약을 불러오지 못했습니다.');
   });
 
   form.addEventListener('input', () => {

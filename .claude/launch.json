@@ -4,20 +4,50 @@
     {
       "name": "dist",
       "runtimeExecutable": "python",
-      "runtimeArgs": ["-m", "http.server", "8123", "--directory", "dist"],
+      "runtimeArgs": [
+        "-m",
+        "http.server",
+        "8123",
+        "--directory",
+        "dist"
+      ],
       "port": 8123
     },
     {
       "name": "design-samples",
       "runtimeExecutable": "python",
-      "runtimeArgs": ["-m", "http.server", "8124", "--directory", "design/samples"],
+      "runtimeArgs": [
+        "-m",
+        "http.server",
+        "8124",
+        "--directory",
+        "design/samples"
+      ],
       "port": 8124
     },
     {
       "name": "pages-public",
       "runtimeExecutable": "python",
-      "runtimeArgs": ["-m", "http.server", "8125", "--directory", ".pages-output"],
+      "runtimeArgs": [
+        "-m",
+        "http.server",
+        "8125",
+        "--directory",
+        ".pages-output"
+      ],
       "port": 8125
+    },
+    {
+      "name": "design-preview",
+      "runtimeExecutable": "python",
+      "runtimeArgs": [
+        "-m",
+        "http.server",
+        "8126",
+        "--bind",
+        "127.0.0.1"
+      ],
+      "port": 8126
     }
   ]
 }

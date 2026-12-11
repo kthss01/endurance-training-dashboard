@@ -1,0 +1,29 @@
+// 로컬 미리보기: 실제 index.html 본문을 불러와 붙이고, Firebase 대신 합성 데이터로 화면을 그린다.
+// detail.js는 불러오지 않는다(불러오는 즉시 Firebase 초기화를 시도하므로).
+import { PUBLIC_SAMPLE } from './preview-data.js';
+
+const params = new URLSearchParams(location.search);
+const view = params.get('view') || 'login';
+
+const html = await (await fetch('../../pages-public/index.html', { cache: 'no-store' })).text();
+const doc = new DOMParser().parseFromString(html, 'text/html');
+const bar = document.querySelector('.preview-bar');
+document.body.innerHTML = doc.body.innerHTML;
+document.body.append(bar);
+
+const views = await import('../../pages-public/views.js');
+
+// 로그인 전 화면
+views.renderLoginScene(document.querySelector('.login-scene'));
+views.renderRaceCard(document.querySelector('#login-race'));
+views.renderSideRace(document.querySelector('#side-race'));
+document.querySelector('#status').textContent = '미리보기에서는 로그인하지 않습니다.';
+
+const publicData = params.get('public') === 'none' ? {} : PUBLIC_SAMPLE;
+const visible = [...document.querySelectorAll('.public-summary')].map(el => views.renderPublicSummary(el, publicData)).some(Boolean);
+document.querySelectorAll('.public-status').forEach(node => { node.hidden = visible; });
+
+if (view === 'dashboard') {
+  const { showPreviewDashboard } = await import('./preview-dashboard.js');
+  await showPreviewDashboard(params.get('body') || 'week');
+}

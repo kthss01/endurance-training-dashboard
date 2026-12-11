@@ -15,7 +15,7 @@
   <script src="./effects.js" defer></script>
   <script src="./meal-buddy.js" defer></script>
   <script src="./scenes.js" defer></script>
-  <script type="module" src="./detail.js?v=7"></script>
+  <script type="module" src="./detail.js?v=8"></script>
 </head>
 <body>
   <!-- 메뉴 아이콘 스프라이트 (24×24 선 아이콘, 샘플 대시보드와 같은 모양) -->
@@ -36,12 +36,29 @@
     </defs>
   </svg>
 
-  <section id="login-screen" class="login-screen" aria-labelledby="login-title">
-    <div class="card login-card">
-      <span class="brand-mark" aria-hidden="true">E</span>
-      <h1 id="login-title">운동 대시보드</h1>
-      <button id="login" class="btn" type="button" disabled>Google로 로그인</button>
-      <p id="status" role="status">로그인 설정을 확인하는 중입니다.</p>
+  <section id="login-screen" class="login-screen fx-wave-bg" aria-labelledby="login-title">
+    <div class="login-wrap">
+      <header class="login-head">
+        <p class="login-brand"><span class="brand-mark" aria-hidden="true">E</span>ENDURANCE</p>
+        <h1 id="login-title">운동 대시보드</h1>
+        <p class="lead">수영 · 라이딩 · 러닝을 한 주 단위로 기록하고 돌아보는 개인 철인3종 훈련 대시보드입니다.</p>
+      </header>
+      <div class="card login-card">
+        <div class="card-head"><div><p class="eyebrow">PRIVATE</p><h2>상세 기록</h2></div><svg class="ico login-lock" aria-hidden="true"><use href="#i-lock"/></svg></div>
+        <p class="login-note">소유자 Google 계정으로 로그인하면 이번 주 계획과 실제, 일간 타임라인, 식단, 주말 검토를 볼 수 있어요.</p>
+        <button id="login" class="btn" type="button" disabled>Google로 로그인</button>
+        <p id="status" class="login-status" role="status">로그인 설정을 확인하는 중입니다.</p>
+      </div>
+      <article class="card scene-card login-scene" aria-label="철인3종 코스 장식 그림: 바다, 도로, 길">
+        <div class="scene" aria-hidden="true"></div>
+        <p class="scene-cap"><span class="cmp-sp-swim">SWIM</span> → <span class="cmp-sp-bike">BIKE</span> → <span class="cmp-sp-run">RUN</span></p>
+      </article>
+      <article class="card login-race" id="login-race" hidden></article>
+      <section class="card public-card login-public" aria-labelledby="login-public-title">
+        <div class="card-head"><div><p class="eyebrow">PUBLIC</p><h2 id="login-public-title">공개 운동 요약</h2></div></div>
+        <p class="empty public-status">공개 승인된 훈련 요약이 아직 없습니다.</p>
+        <div class="public-summary" hidden></div>
+      </section>
     </div>
   </section>
 
@@ -75,8 +92,8 @@
       <div id="report" class="report" hidden></div>
       <section class="card public-card" aria-labelledby="public-title">
         <div class="card-head"><div><p class="eyebrow">PUBLIC</p><h2 id="public-title">공개 운동 요약</h2></div><span class="chip chip-soft"><svg class="ico" aria-hidden="true"><use href="#i-share"/></svg>누구나 볼 수 있음</span></div>
-        <p id="public-status" class="empty">공개 승인된 훈련 요약이 아직 없습니다.</p>
-        <ul id="public-summary" hidden></ul>
+        <p id="public-status" class="empty public-status">공개 승인된 훈련 요약이 아직 없습니다.</p>
+        <div id="public-summary" class="public-summary" hidden></div>
         <details id="sharing" class="sharing" hidden>
           <summary>공개 설정</summary>
           <p>공개할 항목을 선택하고 요약값을 입력하세요. 선택을 해제한 항목은 저장할 때 공개 데이터에서 제거됩니다.</p>
