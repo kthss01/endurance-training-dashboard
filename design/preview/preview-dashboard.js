@@ -9,10 +9,14 @@ export async function showPreviewDashboard(which) {
   const report = document.querySelector('#report');
   if (body.trim()) {
     shell.showDashboard(true);
-    const { period } = renderReport(report, body);
     const sub = document.querySelector('#dashboard-sub');
-    sub.textContent = period ? `${period} · 합성 예시` : '합성 예시';
-    sub.hidden = false;
+    renderReport(report, body, {
+      onRender({ period }) {
+        sub.textContent = period ? `${period} · 합성 예시` : '합성 예시';
+        sub.hidden = false;
+        shell.updateNav();
+      },
+    });
   } else {
     shell.showDashboard(true, '등록된 상세 기록이 없습니다.');
   }
