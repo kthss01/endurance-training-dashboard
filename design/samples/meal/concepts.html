@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>식단 캐릭터 콘셉트 비교</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;700&family=Noto+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../shared/tokens.css">
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--bg); color: var(--ink); font-family: var(--font); line-height: 1.5; overflow-x: hidden; }
+    main { max-width: 1080px; margin: 0 auto; padding: 28px 16px 56px; }
+    h1, h2, h3, p { margin: 0; }
+    a { color: var(--mint-strong); }
+    .back { display: inline-block; margin-bottom: 14px; font-size: .85rem; text-decoration: none; font-weight: 500; }
+    .eyebrow { margin-bottom: 6px; font-size: .72rem; font-weight: 700; letter-spacing: .16em; color: var(--mint-strong); }
+    h1 { font-size: 1.7rem; letter-spacing: -.03em; }
+    .lead { margin: 8px 0 20px; color: var(--muted); max-width: 720px; }
+    .problems { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 22px; font-size: .78rem; }
+    .problems span { background: var(--surface); border: 1px solid var(--line); border-radius: 99px; padding: 3px 10px; }
+    .concept { background: var(--surface); border-radius: var(--radius); box-shadow: var(--shadow); padding: 20px; margin-bottom: 18px; }
+    .concept.is-pick { box-shadow: 0 0 0 3px var(--mint-strong), var(--shadow); }
+    .c-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 12px; margin-bottom: 4px; }
+    .c-head h2 { font-size: 1.2rem; }
+    .pick { font-size: .74rem; font-weight: 700; color: #fff; background: var(--mint-strong); border-radius: 99px; padding: 2px 10px; }
+    .c-desc { font-size: .84rem; color: var(--muted); margin-bottom: 14px; }
+    .c-why { font-size: .84rem; margin: -6px 0 14px; padding: 8px 12px; border-left: 3px solid var(--mint-strong); background: var(--bg); border-radius: 0 10px 10px 0; }
+    .states { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 10px; }
+    .state { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 10px 6px; border-radius: 14px; background: var(--bg); }
+    .big { width: 100%; max-width: 120px; aspect-ratio: 1; }
+    .state-name { font-size: .8rem; font-weight: 700; }
+    .smalls { display: flex; gap: 8px; align-items: center; }
+    .small { width: 28px; height: 28px; }
+    .small.on-white { background: var(--surface); border-radius: 8px; box-shadow: 0 0 0 4px var(--surface); }
+    .tiny { width: 24px; height: 24px; }
+    .extras { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 12px; }
+    .extra { display: flex; align-items: center; gap: 8px; padding: 6px 12px 6px 6px; border: 1px solid var(--line); border-radius: 14px; font-size: .8rem; }
+    .extra .big { width: 72px; }
+    .strip { display: flex; gap: 4px; align-items: center; padding: 6px 10px; border-radius: 12px; background: var(--bg-deep); }
+    .c-foot { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; margin-top: 14px; font-size: .82rem; }
+    .try { font-weight: 700; text-decoration: none; border: 1px solid var(--mint-strong); border-radius: 99px; padding: 5px 14px; }
+    .try:hover { background: var(--mint-strong); color: #fff; }
+    .legend-note { font-size: .74rem; color: var(--muted); }
+    @media (max-width: 720px) {
+      .states { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+      .concept { padding: 16px 12px; }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <a class="back" href="./">← 식단 캐릭터 화면</a>
+    <p class="eyebrow">DESIGN SAMPLE · 식단 캐릭터 · 콘셉트 비교</p>
+    <h1>민트밥 콘셉트 3안</h1>
+    <p class="lead">같은 6가지 상태를 세 가지 형태로 그렸습니다. 각 상태는 큰 크기(120px)와 작은 아이콘(28px, 민트 배경·흰 배경)으로 나란히 놓았습니다. 마음에 드는 안의 "이 안으로 식단 화면 보기"를 누르면 전체 화면이 그 캐릭터로 바뀝니다.</p>
+    <div class="problems" aria-label="이전 버전에서 고친 점">
+      <span>배경과 같은 민트색 → 진한 외곽선과 대비색</span>
+      <span>밥 위 띠가 머리띠처럼 보임 → 띠 제거</span>
+      <span>표정 차이가 작음 → 자세·실루엣까지 다르게</span>
+      <span>작은 크기에서 뭉개짐 → mini 단순화 버전</span>
+      <span>가는 팔 → 외곽선 있는 굵은 팔</span>
+    </div>
+    <div id="concepts"></div>
+    <p class="legend-note">상태별 자세: 아주 좋음=점프·반짝 · 좋음=엄지 척 · 보통=앉아서 무표정 · 아쉬움=배 잡고 땀 · 나쁨=녹아내리듯 축 처짐(회색) · 미기록=점선 유령과 물음표. 평가는 기록 값을 그대로 표시합니다.</p>
+  </main>
+
+  <script src="meal-buddy.js"></script>
+  <script>
+    (function () {
+      'use strict';
+      const MB = window.MealBuddy;
+      const INFO = {
+        bowl: { name: 'A. 밥공기', desc: '크림색 그릇에 민트 띠를 두르고, 알갱이 외곽선으로 수북한 밥을 표현했습니다. 따뜻한 김이 피어오릅니다.' },
+        onigiri: { name: 'B. 주먹밥', desc: '흰 세모와 진한 김 띠로 작은 크기에서도 실루엣이 또렷합니다. 팔다리 민트색이 "민트밥"의 민트입니다.' },
+        bento: { name: 'C. 도시락', desc: '주황 도시락통 위로 밥·달걀말이·브로콜리가 보입니다. 끼니를 담는 그릇이라 토핑 표현이 자연스럽습니다.' }
+      };
+      const WHY = '선택 이유: 흰 몸통과 거의 검은 김 띠가 민트 배경·흰 카드 어디서든 가장 강한 대비를 만들고, 세모 실루엣이 24~28px에서도 뭉개지지 않습니다. 몸통이 단순해 자세(점프·앉기·녹아내림) 차이가 가장 잘 드러납니다.';
+      const states = [...MB.RATINGS, 'none'];
+      const svg = (r, o) => MB.mealBuddySVG(r, o);
+      document.getElementById('concepts').innerHTML = MB.CONCEPTS.map((c) => {
+        const pick = c === MB.DEFAULT_CONCEPT;
+        return `<section class="concept${pick ? ' is-pick' : ''}" aria-labelledby="h-${c}">
+          <div class="c-head"><h2 id="h-${c}">${INFO[c].name}</h2>${pick ? '<span class="pick">기본 캐릭터로 선택</span>' : ''}</div>
+          <p class="c-desc">${INFO[c].desc}</p>
+          ${pick ? `<p class="c-why">${WHY}</p>` : ''}
+          <div class="states">${states.map((s) => `
+            <div class="state">
+              <div class="big">${svg(s, { concept: c })}</div>
+              <span class="state-name">${MB.STATE_LABEL[s]}</span>
+              <div class="smalls">
+                <div class="small">${svg(s, { concept: c, size: 'mini' })}</div>
+                <div class="small on-white">${svg(s, { concept: c, size: 'mini' })}</div>
+              </div>
+            </div>`).join('')}
+          </div>
+          <div class="extras">
+            <div class="extra"><div class="big">${svg('great', { concept: c, topping: 'breakfast' })}</div>아침 기본 토핑</div>
+            <div class="extra"><div class="big">${svg('good', { concept: c, props: ['gel', 'bottle'] })}</div>보급(젤+물병)</div>
+            <div class="extra"><div class="big">${svg('meh', { concept: c, props: ['gel'] })}</div>보급(젤, 아쉬움)</div>
+            <div class="extra"><div class="strip" aria-label="24px 주간 띠 미리보기">${states.map((s) => `<div class="tiny">${svg(s, { concept: c, size: 'mini' })}</div>`).join('')}</div>24px 띠</div>
+          </div>
+          <div class="c-foot">
+            <span class="legend-note">mini 버전은 팔·다리·질감을 빼고 외곽선을 굵게 했습니다.</span>
+            <a class="try" href="./?concept=${c}">이 안으로 식단 화면 보기 →</a>
+          </div>
+        </section>`;
+      }).join('');
+    })();
+  </script>
+</body>
+</html>

@@ -1,0 +1,184 @@
+/*
+ * 디자인 샘플 공통 컴포넌트 스타일 — components.js와 한 쌍 (기준 버전)
+ * 필요: ./tokens.css (색·글꼴 토큰). 이 파일은 tokens.css를 바꾸지 않고 보조 토큰만 더한다.
+ * 클래스 접두사는 모두 cmp- 로 시작해 각 샘플 페이지의 기존 클래스와 겹치지 않는다.
+ * 문서: ../styleguide/
+ */
+
+:root {
+  /* 글자·작은 아이콘용 진한 종목 색 — 흰 배경 대비 4.5:1 이상 (원색은 채움·선에만) */
+  --swim-strong: #287CB3;
+  --bike-strong: #8B7133;
+  --run-strong: #B55C44;
+  --other-strong: #766CBF;
+  --rest-strong: #617973;
+  --warn-strong: #D0464A;
+
+  /* 이동 수단 색 (daily 샘플 값을 기준으로 승격) */
+  --mode-ebike: #2BA3A0;
+  --mode-subway: var(--commute);
+  --mode-walk: #4FA36B;
+  --mode-car: #8F97AD;
+  --mode-bus: #8E8A6E;
+
+  /* 모션 */
+  --ease: cubic-bezier(.22, .8, .24, 1);
+  --dur-ui: 240ms;      /* UI 전환 200~300ms */
+  --dur-count: 800ms;   /* 숫자 카운트업 600~900ms */
+  --dur-fill: 1100ms;   /* 링·막대 채움 */
+
+  /* 타이포 스케일 (rem, 본문 16px 기준) */
+  --fs-display: 2.25rem;
+  --fs-h1: 1.5rem;
+  --fs-h2: 1.125rem;
+  --fs-body: .9375rem;
+  --fs-small: .8125rem;
+  --fs-caption: .72rem;
+}
+
+/* ---------- 종목 색 묶음: --c(원색) --cs(연한 배경) --ck(글자용 진한 색) ---------- */
+.cmp-sp-swim  { --c: var(--swim);  --cs: var(--swim-soft);  --ck: var(--swim-strong); }
+.cmp-sp-bike  { --c: var(--bike);  --cs: var(--bike-soft);  --ck: var(--bike-strong); }
+.cmp-sp-run   { --c: var(--run);   --cs: var(--run-soft);   --ck: var(--run-strong); }
+.cmp-sp-other { --c: var(--other); --cs: var(--other-soft); --ck: var(--other-strong); }
+.cmp-sp-rest  { --c: var(--rest);  --cs: var(--rest-soft);  --ck: var(--rest-strong); }
+.cmp-sp-commute { --c: var(--commute); --cs: #EDF1EF; --ck: #5B6D67; }
+.cmp-md-ebike  { --c: var(--mode-ebike);  --cs: #DDF3F2; --ck: #1E7573; }
+.cmp-md-subway { --c: var(--mode-subway); --cs: #EDF1EF; --ck: #5B6D67; }
+.cmp-md-walk   { --c: var(--mode-walk);   --cs: #E1F2E6; --ck: #367A4B; }
+.cmp-md-car    { --c: var(--mode-car);    --cs: #ECEEF4; --ck: #5E6680; }
+
+/* ---------- 타이포 ---------- */
+.cmp-num { font-variant-numeric: tabular-nums; font-weight: 700; letter-spacing: -.01em; }
+.cmp-num .cmp-unit, .cmp-unit { font-size: .55em; font-weight: 500; color: var(--muted); margin-left: 1px; }
+
+/* ---------- 아이콘 ---------- */
+.cmp-ico { width: 1.25em; height: 1.25em; flex: none; display: inline-block; vertical-align: -.25em;
+  fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+.cmp-ico .f { fill: currentColor; stroke: none; }
+/* 종목 배지: 연한 배경 + 진한 선 (색만으로 구분하지 않도록 늘 아이콘을 함께) */
+.cmp-badge { display: inline-grid; place-items: center; width: 32px; height: 32px; border-radius: 10px;
+  background: var(--cs, var(--rest-soft)); color: var(--ck, var(--ink)); flex: none; }
+.cmp-badge .cmp-ico { width: 20px; height: 20px; }
+.cmp-badge--sm { width: 24px; height: 24px; border-radius: 7px; }
+.cmp-badge--sm .cmp-ico { width: 15px; height: 15px; }
+.cmp-badge--lg { width: 44px; height: 44px; border-radius: 13px; }
+.cmp-badge--lg .cmp-ico { width: 26px; height: 26px; }
+.cmp-badge--solid { background: var(--c); color: var(--ink); }
+
+/* ---------- 상태 칩 (DESIGN.md 3.3 + 후보·미확인) ---------- */
+.cmp-chip { display: inline-flex; align-items: center; gap: 7px; max-width: 100%; min-height: 32px;
+  padding: 3px 10px 3px 3px; border-radius: 10px; border: 1.5px solid transparent;
+  font: 500 var(--fs-small)/1.3 var(--font); color: var(--ink); background: var(--surface); }
+/* 종목을 주지 않은 칩의 기본 색 — :where()로 우선순위를 0으로 둬 같은 요소의 .cmp-sp-* 가 이긴다 */
+:where(.cmp-chip) { --c: var(--rest); --cs: var(--rest-soft); --ck: var(--rest-strong); }
+.cmp-chip__ico { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 7px; flex: none;
+  background: var(--cs); color: var(--ck); }
+.cmp-chip__ico .cmp-ico { width: 15px; height: 15px; stroke-width: 2.3; }
+.cmp-chip__txt { min-width: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 6px; }
+.cmp-chip__lbl { font-weight: 700; white-space: nowrap; }
+.cmp-chip__title { overflow-wrap: anywhere; }
+.cmp-chip__orig { font-size: .92em; color: var(--muted); text-decoration: line-through; }
+.cmp-tag { display: inline-block; padding: 0 5px; border-radius: 5px; border: 1px solid currentColor;
+  font-size: .68rem; font-weight: 700; line-height: 1.45; white-space: nowrap; }
+
+/* 완료·후보 수행: 종목 색 꽉 찬 채움 + ✓, 글자는 ink (흰 글자는 앰버에서 2:1로 실패) */
+.cmp-st-done, .cmp-st-cand-done { background: var(--c); border-color: var(--c); }
+.cmp-st-done .cmp-chip__ico, .cmp-st-cand-done .cmp-chip__ico { background: rgba(255, 255, 255, .55); color: var(--ink); }
+/* 변경: 종목 색 실선 + 줄무늬 채움 + "변경" 태그, 원래 계획은 작게 취소선 */
+.cmp-st-changed { border-color: var(--c); background: repeating-linear-gradient(135deg, var(--cs) 0 6px, var(--surface) 6px 12px); }
+.cmp-st-changed .cmp-chip__ico { background: var(--c); color: var(--ink); }
+/* 예정: 점선 테두리, 채움 없음 */
+.cmp-st-planned { border-style: dashed; border-color: var(--c); background: var(--surface); }
+/* 미확인(확인 전): 종목 색 점선 + 모래시계 — 미기록(회색 ?)과 모양·색 모두 다르게 */
+.cmp-st-unconfirmed { border-style: dashed; border-color: var(--c); background: var(--surface); }
+.cmp-st-unconfirmed .cmp-chip__ico { background: var(--surface); box-shadow: inset 0 0 0 1.5px var(--c); }
+.cmp-st-unconfirmed .cmp-chip__lbl { color: var(--ck); }
+/* 미실행: 회색 + ✕, 계획 내용 취소선 */
+.cmp-st-missed { background: var(--rest-soft); border-color: var(--rest-soft); color: var(--muted); }
+.cmp-st-missed .cmp-chip__ico { background: var(--surface); color: var(--warn-strong); }
+.cmp-st-missed .cmp-chip__title { text-decoration: line-through; }
+.cmp-st-missed .cmp-chip__lbl { color: var(--warn-strong); }
+/* 미기록: 회색 점선 + ? — 미실행과 반드시 다르게 */
+.cmp-st-unrecorded { border-style: dashed; border-color: var(--unknown); background: var(--surface); color: var(--muted); }
+.cmp-st-unrecorded .cmp-chip__ico { background: var(--surface); color: var(--muted); box-shadow: inset 0 0 0 1.5px var(--unknown); }
+/* 후보 · 선택 안 함: 집계 제외, ✕ 없음, 흐리게 */
+.cmp-st-cand-skip { border-style: dashed; border-color: var(--line); background: transparent; color: var(--muted); }
+.cmp-st-cand-skip .cmp-chip__ico { background: var(--rest-soft); color: var(--rest-strong); }
+/* 휴식: 휴식 색 + 달 (의도한 휴식) */
+.cmp-st-rest { background: var(--rest-soft); border-color: var(--rest-soft); }
+.cmp-st-rest .cmp-chip__ico { background: var(--surface); color: var(--rest-strong); }
+
+/* ---------- 링 (계획 대비 실제, 바깥부터 수영·라이딩·러닝·기타) ---------- */
+.cmp-rings { display: block; width: 100%; height: auto; max-width: 240px; overflow: visible; }
+.cmp-ring-track { fill: none; stroke: var(--c); stroke-opacity: .16; }
+.cmp-ring-fill, .cmp-ring-over { fill: none; stroke: var(--c); stroke-linecap: round;
+  transition: stroke-dashoffset var(--dur-fill) var(--ease); }
+.cmp-ring-over { stroke: color-mix(in srgb, var(--c) 70%, #12302A); }
+.cmp-ring-big { font: 700 26px var(--font); fill: var(--ink); font-variant-numeric: tabular-nums; text-anchor: middle; }
+.cmp-ring-lbl { font: 500 11px var(--font); fill: var(--muted); text-anchor: middle; }
+
+/* ---------- 계획 vs 실제 겹침 막대 ---------- */
+.cmp-pbar { position: relative; height: 10px; border-radius: 5px; background: var(--bg-deep); overflow: hidden; }
+.cmp-pbar__plan { position: absolute; inset: 0 auto 0 0; border-radius: 5px; background: var(--cs);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--c) 45%, transparent); }
+.cmp-pbar__act { position: absolute; inset: 2px auto 2px 0; border-radius: 4px; background: var(--c);
+  transform-origin: left; transition: transform var(--dur-fill) var(--ease); }
+.cmp-pbar__act.is-over { background: color-mix(in srgb, var(--c) 75%, #12302A); }
+
+/* ---------- 누적 막대 (주간 볼륨) ---------- */
+.cmp-stack { display: block; width: 100%; height: auto; overflow: visible; }
+.cmp-stack .ax { stroke: var(--line); stroke-width: 1; }
+.cmp-stack .xl, .cmp-stack .yl { font: 500 10.5px var(--font); fill: var(--muted); }
+.cmp-stack .seg { transform-box: fill-box; transform-origin: bottom; transition: transform var(--dur-fill) var(--ease); }
+.cmp-stack .planline { stroke: var(--ink); stroke-width: 1.5; stroke-dasharray: 4 3; opacity: .55; }
+.cmp-stack .cur { fill: var(--bg); }
+
+/* ---------- 스파크라인 ---------- */
+.cmp-spark { display: block; width: 100%; height: auto; overflow: visible; }
+.cmp-spark .line { fill: none; stroke: var(--c, var(--weight)); stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.cmp-spark .area { fill: var(--c, var(--weight)); opacity: .1; }
+.cmp-spark .pt { fill: var(--surface); stroke: var(--c, var(--weight)); stroke-width: 2; }
+.cmp-spark .pt.last { fill: var(--c, var(--weight)); }
+.cmp-spark .gap { stroke: var(--unknown); stroke-width: 1.5; stroke-dasharray: 3 3; }
+
+/* ---------- 수면 밴드 (취침~기상, 자정 기준선, 기상일에 표시) ---------- */
+.cmp-sleep { display: grid; gap: 6px; font-size: var(--fs-small); }
+.cmp-sleep__row, .cmp-sleep__axis { display: grid; grid-template-columns: 26px minmax(0, 1fr) 64px; gap: 8px; align-items: center; }
+.cmp-sleep__axis { font-size: var(--fs-caption); color: var(--muted); }
+.cmp-sleep__ticks { position: relative; height: 14px; }
+.cmp-sleep__ticks span { position: absolute; transform: translateX(-50%); white-space: nowrap; }
+.cmp-sleep__ticks span:first-child { transform: none; }
+.cmp-sleep__ticks span:last-child { transform: translateX(-100%); }
+.cmp-sleep__ticks .mid { color: var(--sleep); font-weight: 700; }
+.cmp-sleep__d { font-weight: 700; color: var(--muted); }
+.cmp-sleep__track { position: relative; height: 18px; border-radius: 9px; background: var(--bg); }
+.cmp-sleep__track::after { content: ""; position: absolute; left: var(--mid); top: -4px; bottom: -4px;
+  border-left: 1.5px dashed color-mix(in srgb, var(--sleep) 55%, transparent); }
+.cmp-sleep__span { position: absolute; top: 0; bottom: 0; border-radius: 9px; background: var(--sleep-soft);
+  box-shadow: inset 0 0 0 1px var(--sleep); transform-origin: left; transition: transform var(--dur-fill) var(--ease); }
+.cmp-sleep__act { position: absolute; top: 5px; bottom: 5px; border-radius: 4px; background: var(--sleep); }
+.cmp-sleep__span.is-short { box-shadow: inset 0 0 0 1px var(--sleep), 0 0 0 2px var(--surface), 0 0 0 3.5px var(--warn); }
+.cmp-sleep__unk { position: absolute; top: 0; bottom: 0; left: 0; border-radius: 9px; border: 1px dashed var(--unknown);
+  background: repeating-linear-gradient(135deg, var(--surface) 0 4px, var(--line) 4px 6px); }
+.cmp-sleep__wake { position: absolute; top: 50%; width: 10px; height: 10px; margin: -5px 0 0 -5px; border-radius: 50%;
+  background: var(--sleep); box-shadow: 0 0 0 2px var(--surface); }
+.cmp-sleep__v { text-align: right; font-weight: 700; font-variant-numeric: tabular-nums; }
+.cmp-sleep__v.na { color: var(--muted); font-weight: 500; font-size: var(--fs-caption); }
+.cmp-sleep__v.short { color: var(--warn-strong); }
+
+/* ---------- 히트맵 셀 (색 = 주 종목, 진하기 = 시간 4단계) ---------- */
+.cmp-heat { display: inline-block; width: var(--cell, 18px); height: var(--cell, 18px); border-radius: 5px;
+  background: var(--c, var(--bg-deep)); opacity: var(--lv, 1); vertical-align: middle; }
+.cmp-heat.is-empty { background: var(--bg-deep); opacity: .6; }
+.cmp-heat.is-future { background: transparent; opacity: 1; box-shadow: inset 0 0 0 1.5px var(--line); }
+.cmp-heat.is-unknown { background: repeating-linear-gradient(135deg, var(--surface) 0 3px, var(--unknown) 3px 5px); opacity: 1; }
+
+/* ---------- 움직임 줄이기: 시스템 설정 또는 html.cmp-reduce ---------- */
+@media (prefers-reduced-motion: reduce) {
+  .cmp-ring-fill, .cmp-ring-over, .cmp-pbar__act, .cmp-stack .seg, .cmp-sleep__span { transition: none !important; }
+}
+.cmp-reduce .cmp-ring-fill, .cmp-reduce .cmp-ring-over, .cmp-reduce .cmp-pbar__act,
+.cmp-reduce .cmp-stack .seg, .cmp-reduce .cmp-sleep__span { transition: none !important; }
+.cmp-reduce .mb * { animation: none !important; }
+.cmp-reduce .mb--great .mb-sparkle { opacity: 1; }

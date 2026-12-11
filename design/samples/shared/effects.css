@@ -1,0 +1,131 @@
+/* 디자인 샘플 공통 이펙트 스타일 — effects.js(FX)와 짝
+ * transform·opacity만 움직이고, .fx-reduced(줄임 모드) 또는 prefers-reduced-motion이면 정지한다.
+ */
+
+/* ── 샘플 간 이동 페이드(View Transitions, 지원 브라우저만) ── */
+@view-transition { navigation: auto; }
+::view-transition-old(root), ::view-transition-new(root) { animation-duration: .26s; animation-timing-function: ease; }
+@media (prefers-reduced-motion: reduce) {
+  @view-transition { navigation: none; }
+}
+
+/* ── 공통 레이어(shine·ripple·glow) ── */
+.fx-layer { position: absolute; inset: 0; border-radius: inherit; overflow: hidden; pointer-events: none; z-index: 1; }
+
+/* ── celebrate 캔버스 ── */
+.fx-canvas { position: fixed; inset: 0; width: 100vw; height: 100vh; pointer-events: none; z-index: 9999; }
+
+/* ── countUp ── */
+.fx-count { font-variant-numeric: tabular-nums; display: inline-block; }
+.fx-count-pop { animation: fx-pop .32s cubic-bezier(.3, 1.6, .5, 1); }
+@keyframes fx-pop { 40% { transform: scale(1.08); } 100% { transform: scale(1); } }
+.fx-odo-col { display: inline-block; height: 1.15em; line-height: 1.15em; overflow: hidden; vertical-align: bottom; }
+.fx-odo-strip { display: flex; flex-direction: column; transform: translateY(0); transition-property: transform; transition-timing-function: cubic-bezier(.2, .8, .2, 1); }
+.fx-odo-strip > span { height: 1.15em; }
+.fx-odo-go .fx-odo-strip { transform: translateY(calc(var(--d) * -1.15em)); }
+
+/* ── reveal ── */
+.fx-reveal { opacity: 0; transform: translateY(var(--fx-y, 16px)); }
+.fx-reveal.fx-in {
+  opacity: 1; transform: none;
+  transition: opacity .45s ease, transform .5s cubic-bezier(.2, .7, .2, 1);
+  transition-delay: var(--fx-delay, 0ms);
+}
+
+/* ── shine: 지나가는 빛 줄기 ── */
+.fx-shine-layer::before {
+  content: ""; position: absolute; top: -20%; bottom: -20%; left: 0; width: 45%;
+  background: linear-gradient(100deg, transparent 0%, rgba(255, 255, 255, .0) 20%, rgba(255, 255, 255, .75) 50%, rgba(255, 255, 255, 0) 80%, transparent 100%);
+  transform: translateX(-120%) skewX(-12deg); opacity: 0;
+}
+.fx-shine-layer.fx-go { animation: fx-shine-host .9s linear; }
+.fx-shine-layer.fx-go::before { animation: fx-shine .9s cubic-bezier(.4, 0, .2, 1); }
+@keyframes fx-shine-host { to { opacity: 1; } }
+@keyframes fx-shine { 0% { transform: translateX(-120%) skewX(-12deg); opacity: 1; } 100% { transform: translateX(330%) skewX(-12deg); opacity: 1; } }
+/* SVG 도형용 빛 줄기 */
+.fx-svg-beam { animation: fx-svg-beam .9s cubic-bezier(.4, 0, .2, 1) forwards; }
+@keyframes fx-svg-beam { from { transform: translateX(0); } to { transform: translateX(var(--fx-dx)); } }
+
+/* ── ripple ── */
+.fx-ripple {
+  position: absolute; border-radius: 50%; transform: translate(-50%, -50%) scale(0);
+  background: var(--fx-ripple, var(--mint, #2FBF97)); opacity: .28;
+  animation: fx-ripple .55s cubic-bezier(.2, .7, .3, 1) forwards;
+}
+@keyframes fx-ripple { to { transform: translate(-50%, -50%) scale(1); opacity: 0; } }
+/* 수영: 테두리만 있는 물결 두 겹 + 작은 물방울 */
+.fx-ripple-drop { background: none; opacity: 1; animation: none; transform: translate(-50%, -50%); }
+.fx-ripple-drop i {
+  position: absolute; inset: 0; border-radius: 50%; border: 2px solid var(--fx-ripple, var(--swim, #2D8FD5));
+  transform: scale(0); opacity: .7; animation: fx-ring .7s ease-out forwards;
+}
+.fx-ripple-drop i + i { animation-delay: .14s; }
+.fx-ripple-drop b {
+  position: absolute; left: 50%; top: 50%; width: 7px; height: 9px; margin: -4.5px 0 0 -3.5px;
+  border-radius: 50% 50% 50% 50% / 60% 60% 40% 40%; background: var(--fx-ripple, var(--swim, #2D8FD5));
+  animation: fx-drop .5s ease-out forwards;
+}
+@keyframes fx-ring { to { transform: scale(1); opacity: 0; } }
+@keyframes fx-drop { 0% { transform: translateY(0) scale(1); opacity: .9; } 100% { transform: translateY(-14px) scale(.4); opacity: 0; } }
+
+/* ── glowRing ── */
+.fx-glow-halo { fill: none; opacity: 0; transform-box: fill-box; transform-origin: center; animation: fx-halo 1.3s ease-out forwards; pointer-events: none; }
+@keyframes fx-halo { 0% { opacity: 0; transform: scale(1); } 30% { opacity: .38; } 100% { opacity: 0; transform: scale(1.06); } }
+.fx-glow-layer { overflow: visible; }
+.fx-glow-layer::after {
+  content: ""; position: absolute; inset: 0; border-radius: inherit; opacity: 0;
+  box-shadow: 0 0 0 3px var(--fx-glow), 0 0 18px 4px var(--fx-glow);
+}
+.fx-glow-layer.fx-go::after { animation: fx-glow 1.3s ease-out; }
+@keyframes fx-glow { 30% { opacity: .55; } 100% { opacity: 0; } }
+
+/* ── tilt ── */
+.fx-tilt { transition: transform .45s cubic-bezier(.2, .7, .2, 1); will-change: transform; }
+.fx-tilt.fx-tilting { transition-duration: .12s; }
+
+/* ── 민트 물결 배경(느린 흐름 + 스크롤 패럴랙스) ── */
+.fx-wave-bg { position: relative; isolation: isolate; overflow: hidden; }
+.fx-wave-bg::before, .fx-wave-bg::after {
+  content: ""; position: absolute; left: 0; bottom: 0; width: 200%; height: var(--fx-wave-h, 90px); z-index: -1; pointer-events: none;
+  background-repeat: repeat-x; background-size: 50% 100%;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 800 90' preserveAspectRatio='none'%3E%3Cpath d='M0 45 C100 15 200 15 300 45 S500 75 600 45 S700 15 800 45 V90 H0Z' fill='%232FBF97'/%3E%3C/svg%3E");
+  animation: fx-wave 22s linear infinite;
+}
+.fx-wave-bg::before { opacity: .13; translate: 0 calc(var(--fx-par, 0px) * .5 - 14px); animation-duration: 34s; animation-direction: reverse; }
+.fx-wave-bg::after { opacity: .2; translate: 0 var(--fx-par, 0px); }
+@keyframes fx-wave { from { transform: translateX(0); } to { transform: translateX(-50%); } }
+
+/* ── 오늘/현재 시각 표시 펄스 ── */
+.fx-now { position: relative; }
+.fx-now::before {
+  content: ""; position: absolute; inset: -3px; border-radius: inherit; pointer-events: none;
+  border: 2px solid var(--fx-now, var(--mint, #2FBF97)); opacity: 0;
+  animation: fx-now 2.6s ease-out infinite;
+}
+@keyframes fx-now { 0% { opacity: .65; transform: scale(.97); } 70%, 100% { opacity: 0; transform: scale(1.07); } }
+/* SVG 안에서는 후광 원/선 자체를 키우며 흐리게 */
+svg .fx-now { transform-box: fill-box; transform-origin: center; animation: fx-now-svg 2.6s ease-out infinite; }
+@keyframes fx-now-svg { 0% { opacity: .6; transform: scale(1); } 70%, 100% { opacity: 0; transform: scale(2.4); } }
+.fx-paused, .fx-paused::before, .fx-paused::after { animation-play-state: paused !important; }
+
+/* ── 스켈레톤 로딩 쉬머 ── */
+.fx-skeleton { position: relative; overflow: hidden; background: var(--bg-deep, #C9EDDF); border-radius: 8px; color: transparent !important; }
+.fx-skeleton::after {
+  content: ""; position: absolute; inset: 0;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, .55), transparent);
+  transform: translateX(-100%); animation: fx-skel 1.4s ease-in-out infinite;
+}
+@keyframes fx-skel { to { transform: translateX(100%); } }
+
+/* ── 줄임 모드: 모든 효과를 최종 상태로 정지 ── */
+.fx-reduced .fx-reveal { opacity: 1; transform: none; transition: none; }
+.fx-reduced .fx-wave-bg::before, .fx-reduced .fx-wave-bg::after,
+.fx-reduced .fx-now::before, .fx-reduced svg .fx-now,
+.fx-reduced .fx-skeleton::after { animation: none; }
+.fx-reduced .fx-now::before { opacity: .5; transform: none; }
+.fx-reduced svg .fx-now { opacity: .25; }
+.fx-reduced .fx-tilt { transform: none !important; }
+@media (prefers-reduced-motion: reduce) {
+  .fx-reveal { opacity: 1; transform: none; transition: none; }
+  .fx-wave-bg::before, .fx-wave-bg::after, .fx-now::before, svg .fx-now, .fx-skeleton::after { animation: none; }
+}

@@ -1,0 +1,250 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="디자인 샘플 공통 이펙트(FX) 데모와 사용 코드">
+  <title>공통 이펙트 데모</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;700&family=Noto+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../shared/tokens.css">
+  <link rel="stylesheet" href="../shared/effects.css">
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--bg); color: var(--ink); font-family: var(--font); }
+    .hero { padding: 40px 16px 70px; --fx-wave-h: 70px; }
+    .wrap { max-width: 1040px; margin: 0 auto; }
+    main.wrap { padding: 8px 16px 64px; }
+    .eyebrow { margin: 0 0 6px; font-size: .72rem; font-weight: 700; letter-spacing: .16em; color: var(--mint-strong); }
+    h1 { margin: 0 0 8px; font-size: 1.8rem; letter-spacing: -.03em; }
+    .lead { margin: 0; color: var(--muted); line-height: 1.6; max-width: 640px; }
+    .back { display: inline-block; margin-bottom: 18px; font-size: .85rem; color: var(--mint-strong); text-decoration: none; font-weight: 500; }
+    .toolbar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 18px; }
+    .toggle { display: inline-flex; align-items: center; gap: 8px; padding: 8px 14px; border-radius: 999px; background: var(--surface); box-shadow: var(--shadow); font-size: .85rem; cursor: pointer; }
+    .toggle input { accent-color: var(--mint-strong); width: 16px; height: 16px; }
+    .status { font-size: .8rem; color: var(--muted); }
+    .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 16px; }
+    .card { background: var(--surface); border-radius: var(--radius); box-shadow: var(--shadow); padding: 20px; display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+    .card h2 { margin: 0; font-size: 1.02rem; }
+    .card h2 code { font-size: .8rem; color: var(--mint-strong); font-weight: 500; margin-left: 6px; }
+    .card p { margin: 0; font-size: .84rem; color: var(--muted); line-height: 1.55; }
+    .stage { min-height: 120px; border-radius: 12px; background: var(--bg); display: flex; align-items: center; justify-content: center; gap: 12px; flex-wrap: wrap; padding: 16px; position: relative; }
+    pre { margin: 0; padding: 10px 12px; border-radius: 10px; background: #0F3D33; color: #CFF3E6; font-size: .74rem; line-height: 1.5; overflow-x: auto; }
+    button.btn { font: inherit; font-size: .85rem; font-weight: 500; border: 0; border-radius: 10px; padding: 9px 14px; background: var(--mint-strong); color: #fff; cursor: pointer; }
+    button.btn.ghost { background: var(--surface); color: var(--mint-strong); box-shadow: inset 0 0 0 1.5px var(--line); }
+    .sess { display: flex; gap: 10px; align-items: center; padding: 10px 14px; border-radius: 12px; color: #fff; font-weight: 700; font-size: .88rem; border: 0; font-family: inherit; cursor: pointer; }
+    .sess.sp-swim { background: var(--swim); } .sess.sp-bike { background: var(--bike); } .sess.sp-run { background: var(--run); }
+    .num { font-size: 2.4rem; font-weight: 700; letter-spacing: -.03em; color: var(--ink); }
+    .num small { font-size: .9rem; color: var(--muted); margin-left: 2px; }
+    .badge { padding: 8px 14px; border-radius: 999px; background: var(--run); color: #fff; font-weight: 700; font-size: .85rem; }
+    .pb { padding: 14px 18px; border-radius: 14px; background: var(--surface); box-shadow: var(--shadow); font-size: .85rem; }
+    .pb b { display: block; font-size: 1.3rem; color: var(--run); }
+    .chip { font: inherit; font-size: .85rem; padding: 10px 16px; border-radius: 12px; border: 1.5px solid var(--line); background: var(--surface); color: var(--ink); cursor: pointer; }
+    .chip.sp-swim { border-color: var(--swim); color: var(--swim); background: var(--swim-soft); }
+    .bar { width: 100%; height: 12px; border-radius: 99px; background: var(--bg-deep); position: relative; }
+    .bar i { position: absolute; inset: 0; border-radius: inherit; background: var(--mint); transform-origin: left; transform: scaleX(var(--p, 0)); transition: transform .9s cubic-bezier(.2, .7, .2, 1); }
+    .tilt-card { width: 180px; padding: 18px; border-radius: 14px; background: linear-gradient(135deg, var(--surface), #F2FBF7); box-shadow: var(--shadow); font-size: .85rem; }
+    .tilt-card b { display: block; font-size: 1.2rem; color: var(--bike); }
+    .reveal-list { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; width: 100%; }
+    .reveal-list span { height: 42px; border-radius: 10px; background: var(--surface); box-shadow: var(--shadow); display: flex; align-items: center; justify-content: center; font-size: .8rem; color: var(--muted); }
+    .now-cell { width: 64px; height: 64px; border-radius: 12px; border: 2px solid var(--mint); background: #F4FCF9; display: flex; align-items: center; justify-content: center; font-weight: 700; }
+    .skel { display: grid; gap: 8px; width: 100%; }
+    .skel span { height: 14px; } .skel span:nth-child(1) { width: 60%; height: 20px; } .skel span:nth-child(3) { width: 80%; }
+    .wave-demo { height: 120px; border-radius: 12px; background: var(--surface); --fx-wave-h: 60px; display: flex; align-items: flex-start; justify-content: center; padding-top: 18px; font-size: .85rem; color: var(--muted); }
+    .vt-links { display: flex; flex-wrap: wrap; gap: 8px; }
+    .vt-links a { font-size: .82rem; color: var(--mint-strong); background: var(--bg); padding: 6px 10px; border-radius: 8px; text-decoration: none; }
+    footer { margin-top: 32px; font-size: .8rem; color: var(--muted); line-height: 1.6; }
+  </style>
+</head>
+<body>
+  <header class="hero fx-wave-bg">
+    <div class="wrap">
+      <a class="back" href="../">← 샘플 모음</a>
+      <p class="eyebrow">EFFECTS · 공통 모션 부품</p>
+      <h1>공통 이펙트 데모</h1>
+      <p class="lead">세션 완료·목표 달성·개인 기록처럼 의미 있는 순간에만 쓰는 짧은 효과 모음입니다. 모든 효과는 <code>prefers-reduced-motion</code>이면 건너뛰고 최종 상태를 바로 보여줍니다.</p>
+      <div class="toolbar">
+        <label class="toggle"><input type="checkbox" id="reduceToggle"> 움직임 줄이기(줄임 모드 흉내)</label>
+        <span class="status" id="vtStatus"></span>
+      </div>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <div class="grid">
+      <section class="card demo">
+        <h2>축하 폭발 <code>FX.celebrate</code></h2>
+        <p>세션 완료·주간 목표 달성·연속 기록 갱신 때. 캔버스 하나를 필요할 때만 만들고 1.2초 안에 정리합니다.</p>
+        <div class="stage">
+          <button class="sess sp-swim" type="button" data-celebrate="swim">수영 완료</button>
+          <button class="sess sp-bike" type="button" data-celebrate="bike">라이딩 완료</button>
+          <button class="sess sp-run" type="button" data-celebrate="run">러닝 완료</button>
+          <button class="btn ghost" type="button" data-celebrate="all" data-size="small">작게(전 종목)</button>
+        </div>
+        <pre>FX.celebrate(el, { colors: ['swim'] });
+FX.celebrate(el, { size: 'small' });</pre>
+      </section>
+
+      <section class="card demo">
+        <h2>카운트업 <code>FX.countUp</code></h2>
+        <p>숫자가 들어올 때 600~900ms. <code>odometer: true</code>면 자릿수가 굴러갑니다.</p>
+        <div class="stage">
+          <span class="num"><span id="cu1">0</span><small>%</small></span>
+          <span class="num" id="cu2">0</span>
+          <button class="btn ghost" type="button" id="cuBtn">다시</button>
+        </div>
+        <pre>FX.countUp(el, 87, { duration: 800 });
+FX.countUp(el, 1284, { odometer: true });</pre>
+      </section>
+
+      <section class="card demo">
+        <h2>빛 줄기 <code>FX.shine</code></h2>
+        <p>개인 기록·완료 배지 위를 한 번 지나갑니다. 기본은 화면에 들어올 때 1회.</p>
+        <div class="stage">
+          <span class="badge" id="shBadge">주간 목표 달성</span>
+          <div class="pb" id="shPb">10km 개인 기록<b>48:12</b></div>
+          <button class="btn ghost" type="button" id="shBtn">다시</button>
+        </div>
+        <pre>FX.shine(el);               // 보일 때 1회
+FX.shine(el, { when: 'now' });</pre>
+      </section>
+
+      <section class="card demo">
+        <h2>물결 <code>FX.ripple</code></h2>
+        <p>클릭 지점에서 민트 물결. 수영 요소(<code>.sp-swim</code>)는 물방울 모양으로 바뀝니다.</p>
+        <div class="stage" id="rpStage">
+          <button class="chip" type="button">수면 기록됨</button>
+          <button class="chip" type="button">식단 일부</button>
+          <button class="chip sp-swim" type="button">수영 1.5km</button>
+        </div>
+        <pre>FX.bindRipple(container, '.chip');
+FX.ripple(el, event, { drop: true });</pre>
+      </section>
+
+      <section class="card demo">
+        <h2>완주 발광 <code>FX.glowRing</code></h2>
+        <p>링·진행 막대가 100%에 닿는 순간 은은한 펄스 1회.</p>
+        <div class="stage">
+          <svg width="110" height="110" viewBox="0 0 110 110" aria-label="러닝 100%">
+            <circle cx="55" cy="55" r="42" fill="none" stroke="var(--bg-deep)" stroke-width="12"/>
+            <circle id="glRing" cx="55" cy="55" r="42" fill="none" stroke="var(--run)" stroke-width="12" stroke-linecap="round" stroke-dasharray="263.9" stroke-dashoffset="263.9" transform="rotate(-90 55 55)" style="transition: stroke-dashoffset 1s cubic-bezier(.2,.7,.2,1)"/>
+          </svg>
+          <div style="flex:1;min-width:140px;display:grid;gap:8px">
+            <div class="bar" id="glBar"><i></i></div>
+            <button class="btn ghost" type="button" id="glBtn">100%까지 채우기</button>
+          </div>
+        </div>
+        <pre>ring.addEventListener('transitionend', () =&gt; FX.glowRing(ring));
+FX.glowRing(barEl, { color: 'mint' });</pre>
+      </section>
+
+      <section class="card demo">
+        <h2>기울기 <code>FX.tilt</code></h2>
+        <p>마우스가 있는 데스크톱에서만 아주 약하게(최대 4°). 터치 기기는 아무것도 하지 않습니다.</p>
+        <div class="stage">
+          <div class="tilt-card" id="tlCard">이번 주 라이딩<b>4시간 20분</b></div>
+        </div>
+        <pre>FX.tilt('.race-card', { max: 4 });</pre>
+      </section>
+
+      <section class="card demo">
+        <h2>순차 등장 <code>FX.reveal</code></h2>
+        <p>스크롤로 들어올 때 70ms 간격으로 올라옵니다(IntersectionObserver).</p>
+        <div class="stage"><div class="reveal-list" id="rvList">
+          <span>월</span><span>화</span><span>수</span><span>목</span><span>금</span><span>토</span>
+        </div></div>
+        <pre>FX.reveal('.card', { stagger: 70 });</pre>
+      </section>
+
+      <section class="card demo">
+        <h2>현재 표시 펄스 <code>.fx-now</code></h2>
+        <p>오늘 칸·현재 시각선에 클래스만 붙입니다. SVG 안에서는 후광 원에 붙여요. 화면 밖이면 멈춥니다.</p>
+        <div class="stage">
+          <div class="now-cell fx-now">16</div>
+          <svg width="160" height="60" viewBox="0 0 160 60" aria-label="현재 시각선">
+            <line x1="0" x2="160" y1="30" y2="30" stroke="var(--line)" stroke-width="2"/>
+            <line x1="96" x2="96" y1="6" y2="54" stroke="var(--warn)" stroke-width="2"/>
+            <circle class="fx-now" cx="96" cy="30" r="5" fill="var(--warn)"/>
+            <circle cx="96" cy="30" r="4" fill="var(--warn)"/>
+          </svg>
+        </div>
+        <pre>&lt;div class="day is-today fx-now"&gt;
+&lt;circle class="fx-now" r="5"/&gt;  &lt;!-- SVG 후광 --&gt;</pre>
+      </section>
+
+      <section class="card demo">
+        <h2>스켈레톤 <code>.fx-skeleton</code></h2>
+        <p>기록을 불러오는 동안의 자리 표시. 실제 값이 없을 때 숫자를 지어내지 않도록 빈 틀만 보여줍니다.</p>
+        <div class="stage"><div class="skel" aria-busy="true" aria-label="불러오는 중">
+          <span class="fx-skeleton"></span><span class="fx-skeleton"></span><span class="fx-skeleton"></span>
+        </div></div>
+        <pre>&lt;span class="fx-skeleton"&gt;&lt;/span&gt;</pre>
+      </section>
+
+      <section class="card demo">
+        <h2>물결 배경 <code>.fx-wave-bg</code></h2>
+        <p>두 겹 민트 물결이 느리게 흐르고 스크롤에 따라 살짝 다른 속도로 움직입니다(패럴랙스). 이 페이지 머리말에도 쓰였어요.</p>
+        <div class="wave-demo fx-wave-bg">헤더·빈 화면 배경용</div>
+        <pre>&lt;header class="fx-wave-bg" style="--fx-wave-h:70px"&gt;</pre>
+      </section>
+
+      <section class="card demo">
+        <h2>샘플 간 페이드 <code>@view-transition</code></h2>
+        <p>effects.css를 링크한 페이지끼리 이동하면 지원 브라우저(Chrome 126+ 등)에서 0.26초 페이드로 넘어갑니다. 미지원이면 평소처럼 이동합니다.</p>
+        <div class="vt-links">
+          <a href="../">샘플 모음</a><a href="../dashboard/">대시보드</a><a href="../today/">오늘</a><a href="../monthly/">월간</a>
+        </div>
+        <pre>/* effects.css */
+@view-transition { navigation: auto; }</pre>
+      </section>
+    </div>
+    <footer>파일: <code>shared/effects.js</code>(전역 <code>FX</code>) · <code>shared/effects.css</code>. 적용 화면: 대시보드, 오늘, 일간, 주간 분석, 월간, 시즌. 원칙은 docs/DESIGN.md 8장 모션 원칙을 따릅니다.</footer>
+  </main>
+
+  <script src="../shared/effects.js"></script>
+  <script>
+    (function () {
+      'use strict';
+      const $ = (s) => document.querySelector(s);
+
+      // 줄임 모드 토글: 시스템 설정을 기본값으로
+      const tg = $('#reduceToggle');
+      tg.checked = FX.reduced();
+      tg.addEventListener('change', () => { FX.setReducedMotion(tg.checked); });
+      $('#vtStatus').textContent = FX.viewTransitions ? '이 브라우저는 페이지 전환 페이드를 지원해요' : '이 브라우저는 페이지 전환 페이드 미지원(일반 이동)';
+
+      document.querySelectorAll('[data-celebrate]').forEach((b) => b.addEventListener('click', () => {
+        const sp = b.dataset.celebrate;
+        FX.celebrate(b, { colors: sp === 'all' ? undefined : [sp, 'mint'], size: b.dataset.size });
+      }));
+
+      const runCount = () => { FX.countUp($('#cu1'), 87); FX.countUp($('#cu2'), 1284, { odometer: true, duration: 900 }); };
+      $('#cuBtn').addEventListener('click', runCount);
+      FX.reveal('.demo', { stagger: 60 });
+      // 카드가 보일 때 처음 1회
+      new IntersectionObserver((es, io) => { if (es[0].isIntersecting) { io.disconnect(); runCount(); } }, { threshold: .5 }).observe($('#cu1'));
+
+      FX.shine([$('#shBadge'), $('#shPb')]);
+      $('#shBtn').addEventListener('click', () => { FX.shine($('#shBadge'), { when: 'now' }); FX.shine($('#shPb'), { when: 'now', delay: 150 }); });
+
+      FX.bindRipple('#rpStage', '.chip');
+
+      const ring = $('#glRing'), bar = $('#glBar');
+      let full = false;
+      $('#glBtn').addEventListener('click', () => {
+        full = !full;
+        ring.style.strokeDashoffset = full ? 0 : 263.9;
+        bar.firstElementChild.style.setProperty('--p', full ? 1 : 0);
+        $('#glBtn').textContent = full ? '비우기' : '100%까지 채우기';
+        // 줄임 모드에서는 전환이 없으니 즉시 상태만 바뀌고 발광도 없다
+      });
+      ring.addEventListener('transitionend', () => { if (full) FX.glowRing(ring); });
+      bar.firstElementChild.addEventListener('transitionend', () => { if (full) FX.glowRing(bar, { color: 'mint' }); });
+
+      FX.tilt('#tlCard');
+      FX.reveal('#rvList span', { stagger: 70, y: 12 });
+    })();
+  </script>
+</body>
+</html>
