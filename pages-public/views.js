@@ -159,6 +159,7 @@ const metaLine = (r, today) => { const t = ddayText(r, today); return `${dotDate
 const typeChip = r => `<span class="race-type rt-${RACE_TYPE[r.type]?.color || 'mint'}">${esc(RACE_TYPE[r.type]?.label || '')}</span>`;
 
 export function renderRaceCard(el, today = todayKst()) {
+  stopScenes(el);
   const list = upcomingRaces(today);
   if (!list.length) { el.hidden = true; return; }
   const [next, ...rest] = list;
@@ -170,8 +171,29 @@ export function renderRaceCard(el, today = todayKst()) {
       <div class="dday-ring race-ring" role="img" aria-label="${esc(ringLabel(next))}">${ddayRing(next.days, 88)}${ringCenter(next)}</div>
       <div>${typeChip(next)}<strong>${esc(next.title)}</strong><span class="race-legs">${legBadges(next)}<small>${esc(raceLegs(next))}</small></span><span class="meta">${metaLine(next, today)}</span></div>
     </div>
-    ${rest.length ? `<ul class="race-more">${rest.map(r => `<li class="rt-${RACE_TYPE[r.type]?.color}"><span class="tnum">D-${r.days}</span><span class="rm-name">${esc(r.title)}</span><small>${dotDate(r.date)} · ${esc(raceLegs(r))}</small></li>`).join('')}</ul>` : ''}`;
+    ${rest.length ? `<ul class="race-more" aria-label="이후 대회(누르면 코스 장면)">${rest.map((r, i) => `<li class="rt-${RACE_TYPE[r.type]?.color}">
+      <button type="button" class="rm-btn" aria-expanded="false" aria-controls="rm-scene-${i}"><span class="tnum">D-${r.days}</span><span class="rm-name">${esc(r.title)}</span><small>${dotDate(r.date)} · ${esc(raceLegs(r))}</small></button>
+      <div class="rm-scene scene-card" id="rm-scene-${i}" role="img" aria-label="${esc(r.title)} 코스 장식 그림 · ${esc(raceLegs(r))}" hidden><div class="scene" aria-hidden="true"></div></div></li>`).join('')}</ul>` : ''}`;
   countIn(el);
+  // 한 번에 한 행만 펼치고, 펼친 행을 다시 누르면 닫는다
+  const close = btn => {
+    const panel = el.querySelector(`#${btn.getAttribute('aria-controls')}`);
+    btn.setAttribute('aria-expanded', 'false');
+    btn.parentElement.classList.remove('is-open');
+    stopScenes(panel);
+    panel.hidden = true;
+    panel.querySelector('.scene').innerHTML = '';
+  };
+  el.querySelectorAll('.rm-btn').forEach((btn, i) => btn.addEventListener('click', () => {
+    const wasOpen = btn.getAttribute('aria-expanded') === 'true';
+    el.querySelectorAll('.rm-btn[aria-expanded="true"]').forEach(close);
+    if (wasOpen) return;
+    const panel = el.querySelector(`#${btn.getAttribute('aria-controls')}`);
+    btn.setAttribute('aria-expanded', 'true');
+    btn.parentElement.classList.add('is-open');
+    panel.hidden = false;
+    mountScene(panel, sceneEl => raceScene(sceneEl, rest[i]));
+  }));
 }
 export function renderSideRace(el, today = todayKst()) {
   const [next] = upcomingRaces(today);
@@ -194,12 +216,39 @@ export function renderRaceStrip(el, today = todayKst()) {
       ? `<li class="race next${r.days <= 7 ? ' is-soon' : ''}" data-race="${r.type}">
           <div class="race-next-head"><div class="dday-ring" role="img" aria-label="${esc(ringLabel(r))}">${ddayRing(r.days)}${ringCenter(r)}</div>
           <div><p class="race-label">다음 대회 · ${esc(RACE_TYPE[r.type]?.label || '')}</p><strong>${esc(r.title)}</strong><small>${metaLine(r, today)}</small></div></div>
-          <div class="race-scene scene-card"><div class="scene" aria-hidden="true"></div></div>
+          <div class="race-scene scene-card" id="race-strip-scene" role="img" aria-label="${esc(r.title)} 코스 장식 그림"><div class="scene" aria-hidden="true"></div>
+            <p class="race-pick-tag" hidden><span></span><button type="button" class="race-pick-back">다음 대회로</button></p></div>
           <p class="race-legs on-dark">${legBadges(r)}<small>${esc(raceLegs(r))}</small></p></li>`
-      : `<li class="race rt-${RACE_TYPE[r.type]?.color}"><span class="rs-top"><span class="dd tnum">D-${r.days}</span><span class="race-legs">${legBadges(r)}</span></span>${typeChip(r)}<strong>${esc(r.title)}</strong><small>${dotDate(r.date)} · ${esc(raceLegs(r))}</small></li>`).join('')}</ol>`;
+      : `<li class="race rt-${RACE_TYPE[r.type]?.color}"><button type="button" class="race-pick" data-i="${i}" aria-pressed="false" aria-controls="race-strip-scene" title="누르면 위 장면이 이 대회 코스로 바뀝니다"><span class="rs-top"><span class="dd tnum">D-${r.days}</span><span class="race-legs">${legBadges(r)}</span></span>${typeChip(r)}<strong>${esc(r.title)}</strong><small>${dotDate(r.date)} · ${esc(raceLegs(r))}</small></button></li>`).join('')}</ol>`;
   countIn(el);
   const card = el.querySelector('.race.next .race-scene');
-  if (card) mountScene(card, sceneEl => raceScene(sceneEl, list[0]));
+  if (!card) return;
+  const tag = card.querySelector('.race-pick-tag');
+  const show = i => {
+    const race = list[i];
+    stopScenes(card);
+    card.querySelector('.scene').innerHTML = '';
+    card.dataset.race = race.type;
+    card.setAttribute('aria-label', `${race.title} 코스 장식 그림${i ? ' (선택한 대회)' : ''}`);
+    card.classList.toggle('is-picked', i > 0);
+    tag.hidden = !i;
+    if (i) tag.firstElementChild.textContent = `D-${race.days} · ${race.title}`;
+    el.querySelectorAll('.race-pick').forEach(b => {
+      const on = Number(b.dataset.i) === i;
+      b.setAttribute('aria-pressed', String(on));
+      b.parentElement.classList.toggle('is-picked', on);
+    });
+    mountScene(card, sceneEl => raceScene(sceneEl, race));
+    // 고른 카드에서 장면이 화면 밖이면 보이는 곳까지만 움직인다
+    const rc = card.getBoundingClientRect();
+    if (i && (rc.top < 0 || rc.bottom > innerHeight)) card.scrollIntoView({ block: 'nearest', behavior: reducedMotion() ? 'auto' : 'smooth' });
+  };
+  el.querySelectorAll('.race-pick').forEach(b => b.addEventListener('click', () => {
+    const i = Number(b.dataset.i);
+    show(b.getAttribute('aria-pressed') === 'true' ? 0 : i);
+  }));
+  tag.querySelector('.race-pick-back').addEventListener('click', () => show(0));
+  show(0);
 }
 
 /* ── 공개 요약: 종목 아이콘·카드·링 ──

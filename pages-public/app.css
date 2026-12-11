@@ -69,9 +69,18 @@
 .race-strip .race.next .race-legs { grid-area: legs; align-self: start; }
 .race-scene { grid-area: scene; height: 136px; border-radius: 12px; background: linear-gradient(#F5FCF9, #fff); }
 .race-scene .scene { height: 100%; }
-.race-strip .race:not(.next) { display: grid; gap: 4px; align-content: start; }
 .race-strip .race:not(.next) .dd { color: var(--rc, var(--ink)); font-size: 1.2rem; }
-.race-strip .race:not(.next) { padding: 10px 12px; }
+.race-strip .race:not(.next) { padding: 0; }
+/* 이후 대회 카드 = 버튼: 누르면 다음 대회 장면 자리가 이 대회 코스로 바뀜 */
+.race-pick { all: unset; box-sizing: border-box; display: grid; gap: 4px; align-content: start; width: 100%; height: 100%; padding: 10px 12px; border-radius: inherit; cursor: pointer; transition: background-color .15s; }
+.race-pick:hover { background: color-mix(in srgb, var(--rc, var(--mint)) 7%, transparent); }
+.race-pick:focus-visible { outline: 2px solid var(--mint-strong); outline-offset: 2px; }
+.race-strip .race.is-picked { box-shadow: inset 0 3px 0 var(--rc, var(--line)), 0 0 0 2px var(--rc, var(--mint-strong)); }
+.race-scene { position: relative; }
+.race-pick-tag { position: absolute; left: 8px; right: 8px; bottom: 6px; margin: 0; display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: .72rem; font-weight: 700; color: var(--ink); pointer-events: none; }
+.race-pick-tag span { padding: 2px 8px; border-radius: 99px; background: rgba(255, 255, 255, .9); box-shadow: 0 1px 3px rgba(0, 0, 0, .08); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.race-pick-back { pointer-events: auto; flex: none; font: inherit; font-size: .68rem; padding: 2px 9px; border-radius: 99px; border: 1px solid var(--line); background: #fff; color: var(--mint-strong); cursor: pointer; }
+.race-scene.is-picked { box-shadow: inset 0 0 0 2px var(--rc-pick, var(--mint)); }
 .race-strip .race:not(.next) strong { margin-top: 0; font-size: .84rem; }
 .rs-top { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
 .rs-top .race-legs { margin: 0; }
@@ -95,9 +104,18 @@
 .race-ring .dday-now b { font-size: 1rem; }
 .race-next.is-soon .race-ring .f, .race.next.is-soon .dday-ring .f { stroke: var(--run); }
 .race-more { list-style: none; margin: 16px 0 0; padding: 12px 0 0; border-top: 1px dashed var(--line); display: grid; gap: 6px; font-size: .84rem; }
-.race-more li { display: grid; grid-template-columns: 52px 1fr; gap: 0 8px; }
+.race-more li { display: block; }
+/* 로그인 전 이후 대회 행 = 버튼: 누르면 아래에 그 대회 코스 장면을 펼침(한 번에 하나) */
+.rm-btn { all: unset; box-sizing: border-box; display: grid; grid-template-columns: 52px minmax(0, 1fr) auto; gap: 0 8px; width: calc(100% + 12px); margin: 0 -6px; padding: 4px 6px; border-radius: 8px; cursor: pointer; }
+.rm-btn:hover { background: var(--bg); }
+.rm-btn:focus-visible { outline: 2px solid var(--mint-strong); outline-offset: 1px; }
+.rm-btn::after { content: ''; grid-column: 3; grid-row: 1; align-self: center; width: 6px; height: 6px; border-right: 2px solid var(--muted); border-bottom: 2px solid var(--muted); transform: rotate(-45deg); transition: transform .2s; }
+.rm-btn[aria-expanded="true"]::after { transform: rotate(45deg); }
+.race-more li.is-open .rm-btn { background: var(--bg); }
+.rm-scene { height: 140px; margin: 6px 0 6px; border-radius: 12px; overflow: hidden; background: linear-gradient(#F5FCF9, #fff); box-shadow: inset 0 0 0 1px var(--line); }
+.rm-scene .scene { height: 100%; }
 .race-more span.tnum { font-weight: 700; color: color-mix(in srgb, var(--rc, var(--mint-strong)) 80%, black); }
-.race-more small { grid-column: 2; color: var(--muted); font-size: .74rem; }
+.race-more .rm-btn small { grid-column: 2; color: var(--muted); font-size: .74rem; }
 
 @media (max-width: 640px) {
   .race-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -439,4 +457,9 @@
   .ml-slot { grid-template-columns: 60px minmax(0, 1fr); }
   .ml-photo { grid-column: 2; justify-self: start; }
   .ml-presetdots { margin-left: 0; }
+}
+
+/* 움직임 줄이기: 눌러서 여는 대회 장면의 전환 효과도 끈다(장면 자체는 정지 그림) */
+@media (prefers-reduced-motion: reduce) {
+  .race-pick, .rm-btn::after { transition: none; }
 }
