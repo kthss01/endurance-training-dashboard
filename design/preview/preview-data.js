@@ -87,6 +87,18 @@ let mealIndex = 0;
 const RICH = WEEK.replace(/^• 식사: .*$/gm, () => RICH_MEALS[mealIndex++]);
 // 평가가 하나도 적히지 않은 주: 민트밥은 "평가 전"(회색·반투명)이어야 한다
 const UNRATED = RICH.replace(/\s*\((아주 좋음|좋음|보통|아쉬움|나쁨)\)/g, '');
+// 실제 형식처럼 간식이 많은 주(합성): 평가 없음, 간식·야식 여러 번, 시각 없는 끼니 섞임
+const SNACK_MEALS = [
+  '• 식사: 아침 07:05 아침 기본, 점심 12:10 동료들과 국밥, 간식 15:20 몽쉘 2개, 간식 16:40 제로콜라, 저녁 19:30 집에서 라면 · 김밥, 야식 22:40 아이스크림',
+  '• 식사: 아침 기본, 점심 12:20 구내식당 제육 덮밥, 간식 15:00 빈츠 · 우유, 저녁 20:10 외식 쌀국수',
+  '• 식사: 아침 06:40 아침 기본, 점심 12:30 동료들과 김밥, 보급 19:50 젤 1개 탄수화물 25g, 저녁 21:00 집에서 두부 조림, 간식 21:40 바나나, 야식 23:20 제로콜라',
+  '• 식사: 아침 기본, 점심 12:15 비빔밥, 간식 몽쉘, 간식 16:30 커피, 저녁 18:40 외식',
+  '• 식사: 아침 06:30 아침 기본, 점심 (미기록), 저녁 20:40 집에서 연어 덮밥, 간식 21:30 아이스크림, 야식 라면',
+  '• 식사: 아침 08:00 오트밀 · 블루베리, 보급 15:40 젤 2개 · 이온음료 500ml, 저녁 18:30 파스타, 간식 20:00 고구마',
+  '• 식사: 점심 11:30 브런치, 간식 14:00 요거트, 간식 16:00 빈츠 · 우유, 저녁 (미기록)',
+];
+let snackIndex = 0;
+const SNACKY = WEEK.replace(/^• 식사: .*$/gm, () => SNACK_MEALS[snackIndex++]);
 // 식단 줄이 없는 주: 식단 섹션은 "기록 대기"
 const NO_MEAL = WEEK.replace(/^• 식사: .*\n/gm, '');
 
@@ -120,4 +132,4 @@ ${WEEK.replace(/^합성 예시 주간 기록 \(12월 1일 – 12월 7일\)\n/, '
 # 2026년 48주차 · 11월 28–29일 (기록 연습)
 ${WEEKEND.replace(/12월 6일 \(토\)/, '11월 28일 (토)').replace(/12월 7일 \(일\)/, '11월 29일 (일)')}`;
 
-export const BODIES = { multi: MULTI,  week: WEEK, weekend: WEEKEND, sparse: SPARSE, empty: '', meals: RICH, unrated: UNRATED, nomeal: NO_MEAL };
+export const BODIES = { multi: MULTI,  week: WEEK, weekend: WEEKEND, sparse: SPARSE, empty: '', meals: RICH, unrated: UNRATED, nomeal: NO_MEAL, snacks: SNACKY };

@@ -588,7 +588,8 @@ function timeline(model) {
     <div class="tl-axis" aria-hidden="true">${ticks.join('')}</div>${rows}`);
 }
 
-/* ⑤ 식단: 하루 끼니 타임라인(아침·점심·저녁·간식·보급), 민트밥, 아침 기본, 식사 맥락, 사진, 보급 게이지
+/* ⑤ 식단: 요일 캐릭터(민트밥) 줄 → 하루 식탁 시계판(접시·간식·달 영역·운동 링) + 메뉴판 → 주간 패턴 히트맵·자주 먹은 것 TOP
+ * - 반응 연출(접시 수·볼 빵빵·달)은 끼니·간식 횟수와 시각 같은 적힌 사실만 쓴다. 좋고 나쁨 판정 문구는 없다.
  * - 표정은 기록에 적힌 평가만 쓴다. 평가가 없으면 "평가 전"(회색·반투명 중립 얼굴), 끼니 자체가 없으면 "미기록"(점선 유령).
  * - 시각이 없으면 "시각 미확인". 보급 게이지는 시간당 g이 적혔거나, 탄수화물 g과 연결된 운동 시간이 모두 있을 때만(계산값 표시). */
 const PRESET_NAME = '아침 기본';
@@ -659,33 +660,6 @@ function fuelBlock(m, day) {
   return `<div class="ml-fuel">${wHTML}${gauge}${facts ? `<p class="ml-meta">${facts}</p>` : ''}</div>`;
 }
 
-function slotRow(m, day) {
-  const state = mealState(m);
-  const time = m.time != null ? `${hhmm(m.time)}${m.timeEnd != null ? `–${hhmm(m.timeEnd)}` : ''}` : null;
-  const foods = m.foods?.length
-    ? `<ul class="ml-foods">${m.foods.map(f => `<li>${esc(f)}</li>`).join('')}</ul>`
-    : `<p class="ml-none">${m.missing ? '기록 없음' : m.preset ? esc(PRESET_ITEMS) : '메뉴 미기록'}</p>`;
-  return `<li class="ml-slot is-${state}${m.supply ? ' is-supply' : ''}">
-    <span class="ml-buddy${state === 'pending' ? ' is-pending' : ''}">${buddyHTML(m, state)}</span>
-    <div class="ml-body">
-      <p class="ml-top"><b class="ml-name">${esc(m.slot === '식사' ? '끼니 미확인' : m.slot)}</b>${m.missing ? '' : `<span class="ml-time tnum${time ? '' : ' unknown'}">${time || '시각 미확인'}</span>`}<span class="ml-rate ml-rate--${state}">${RATE_LABEL[state]}</span>${ctxTag(m.ctx)}${m.preset ? presetTag() : ''}${m.photoNote ? '<span class="ml-ctx">사진 언급 · 링크 없음</span>' : ''}</p>
-      ${foods}
-      ${m.supply && !m.missing ? fuelBlock(m, day) : (m.gut ? `<p class="ml-meta">속 상태 “${esc(m.gut)}”</p>` : '')}
-    </div>
-    ${photoFrame(m)}
-  </li>`;
-}
-
-// 빈 칸: 기본 끼니(아침·점심·저녁)는 늘 보이고, 보급은 그날 60분 이상 완료 운동이 있을 때만 "보급 기록 없음"으로
-function emptySlot(slot, day) {
-  let note = '기록 없음';
-  if (slot === '보급') {
-    const ws = day.items.filter(i => i.kind === 'workout' && SPORTS.includes(i.sport) && DONE.has(i.status) && i.minutes >= 60);
-    note = `보급 기록 없음 · 이날 운동 ${ws.map(w => `${esc(chipTitle(w.text))} ${dur(Math.round(w.minutes))}`).join(', ')}`;
-  }
-  return `<li class="ml-slot is-none is-empty"><span class="ml-buddy">${buddyHTML(null, 'none', { label: `민트밥 미기록 · ${slot}` })}</span>
-    <div class="ml-body"><p class="ml-top"><b class="ml-name">${slot}</b><span class="ml-rate ml-rate--none">미기록</span></p><p class="ml-none">${note}</p></div></li>`;
-}
 
 function dayMeals(day) {
   const list = day.items.filter(i => i.kind === 'meal').flatMap(i => i.meals);
@@ -701,57 +675,296 @@ function dayRep(ms) {
   return { state: BY_SCORE[Math.round(avg)], n: rated.length, avg };
 }
 
+/* 음식 스티커: 자주 나오는 음식은 간단한 SVG 스티커(24×24), 나머지는 첫 글자 배지.
+ * 이름에서 낱말만 맞춰 고른다(양·열량·영양은 판단하지 않음). 앞에 있을수록 우선. */
+const FOOD_STICKERS = [
+  ['gel', /(?<![가-힣])젤/, '#F2A93B', '<path d="M8 3h8l-1 3v13a3 3 0 0 1-6 0V6z" fill="#F2A93B"/><path d="M9 9h6" stroke="#fff" stroke-width="1.6" stroke-linecap="round"/>'],
+  ['drink', /이온\s*음료|스포츠\s*음료|(?<![가-힣])물(?![가-힣])/, '#5BB6E8', '<path d="M10 2h4v3l2 2v13a2 2 0 0 1-2 2h-4a2 2 0 0 1-2-2V7l2-2z" fill="#9AD3F2"/><path d="M8 12h8" stroke="#fff" stroke-width="2"/>'],
+  ['cola', /콜라|사이다|탄산/, '#3A3A3A', '<rect x="7" y="3" width="10" height="18" rx="2.5" fill="#2F2F2F"/><path d="M7 11c3-2 7 2 10 0" stroke="#E5484D" stroke-width="2.4" fill="none"/><path d="M9 3.6h6" stroke="#bbb" stroke-width="1.2"/>'],
+  ['icecream', /아이스크림|빙수|하겐|싸만코|(?<![가-힣])아이스(?![가-힣])/, '#F28FB0', '<path d="M8 11l4 11 4-11z" fill="#E7B56B"/><circle cx="12" cy="8.5" r="5" fill="#F7A8C4"/><circle cx="10" cy="7" r="1" fill="#fff"/>'],
+  ['cookie', /몽쉘|빈츠|초코\s*파이|과자|쿠키|비스킷|초콜릿|초코/, '#9A6A3F', '<circle cx="12" cy="12" r="8.5" fill="#B5814E"/><circle cx="9" cy="9.5" r="1.4" fill="#5A3A22"/><circle cx="14.5" cy="11" r="1.4" fill="#5A3A22"/><circle cx="11" cy="15" r="1.4" fill="#5A3A22"/>'],
+  ['ramen', /라면|컵라면/, '#E77E3A', '<path d="M3.5 11h17a8.5 8.5 0 0 1-17 0z" fill="#F08A3E"/><path d="M6 11c1-3 2 0 3-3s2 0 3-3 2 0 3-3 2 0 3 1" stroke="#F6D36B" stroke-width="1.6" fill="none" stroke-linecap="round"/>'],
+  ['gimbap', /김밥/, '#2F3B32', '<circle cx="12" cy="12" r="8.5" fill="#26302A"/><circle cx="12" cy="12" r="6" fill="#fff"/><circle cx="12" cy="10" r="1.6" fill="#F2C94C"/><circle cx="10" cy="13.4" r="1.4" fill="#E36C5A"/><circle cx="14" cy="13.4" r="1.4" fill="#6BBF59"/>'],
+  ['noodle', /국수|쌀국수|파스타|우동|냉면|짜장|짬뽕|스파게티/, '#E0A23E', '<path d="M3.5 12h17a8.5 7 0 0 1-17 0z" fill="#E9E1D2"/><path d="M6 12c2-3 3 1 5-2s3 1 5-2 2 1 3 4" stroke="#E0A23E" stroke-width="1.6" fill="none" stroke-linecap="round"/><path d="M15 3l-4 8M18 4l-5 7" stroke="#8B6A4A" stroke-width="1.2"/>'],
+  ['soup', /국밥|찌개|된장국|순두부|(?<![가-힣])국(?![가-힣])|(?<![가-힣])탕(?![가-힣])|해장국|설렁탕|곰탕/, '#D2603A', '<path d="M3.5 12h17a8.5 8 0 0 1-17 0z" fill="#E36C4A"/><path d="M5 12h14" stroke="#F7C59F" stroke-width="2"/><path d="M9 3c-1 2 1 3 0 5M13 3c-1 2 1 3 0 5" stroke="#B9C4C0" stroke-width="1.3" fill="none" stroke-linecap="round"/>'],
+  ['salad', /샐러드/, '#5BAE5B', '<path d="M3.5 12h17a8.5 8 0 0 1-17 0z" fill="#EAF6E4"/><circle cx="8" cy="11" r="3" fill="#6BBF59"/><circle cx="12.5" cy="10" r="3.3" fill="#4FA54A"/><circle cx="16.5" cy="11.2" r="2.6" fill="#8CD07A"/><circle cx="11" cy="12" r="1.3" fill="#E5484D"/>'],
+  ['sweetpotato', /고구마/, '#B0577E', '<path d="M4.5 15.5C2.4 12.6 5 6.9 10.5 5.1s9.6.3 9.9 3.6c.3 3.9-3.9 8.4-9.3 9.9-2.9.7-5.1.1-6.6-3.1z" fill="#B0577E"/><path d="M19.8 6.9l2.4-2.4" stroke="#5C8A3C" stroke-width="2" stroke-linecap="round"/><path d="M8 12l2 1M12 9.5l2 1" stroke="#8E3F62" stroke-width="1.2" stroke-linecap="round"/>'],
+  ['egg', /달걀|계란|(?<![가-힣])에그|삶은\s*알/, '#F2C94C', '<ellipse cx="12" cy="12.5" rx="8" ry="7.5" fill="#fff" stroke="#E4DCCB"/><circle cx="12" cy="12.5" r="3.6" fill="#F2C94C"/>'],
+  ['apple', /사과/, '#E5484D', '<path d="M12 7c-2-2-7-1.5-7 4s3.5 9 5 9c1 0 1.3-.6 2-.6s1 .6 2 .6c1.5 0 5-3.5 5-9s-5-6-7-4z" fill="#E5484D"/><path d="M12 7c0-2 1-3.5 3-4" stroke="#5C8A3C" stroke-width="1.6" fill="none" stroke-linecap="round"/>'],
+  ['banana', /바나나/, '#E9B93A', '<path d="M4 8c2 8 9 11 16 7-1 4-8 7-13 3S3 9 4 8z" fill="#F2CF4A"/><path d="M4 8l-.6-2" stroke="#7A5A2A" stroke-width="1.6" stroke-linecap="round"/>'],
+  ['milk', /우유|라떼|두유/, '#7DA7D9', '<path d="M7 8l2-4h6l2 4v13H7z" fill="#fff" stroke="#C9D6E3"/><path d="M7 12h10v5H7z" fill="#8DB6E6"/>'],
+  ['yogurt', /요거트|요구르트/, '#C59BE0', '<path d="M6 9h12l-1.6 11H7.6z" fill="#fff" stroke="#E0D2EC"/><path d="M5.5 7.5h13v2h-13z" fill="#C59BE0"/><circle cx="12" cy="14" r="2" fill="#E7C8F2"/>'],
+  ['coffee', /커피|아메리카노|에스프레소/, '#8B5E3C', '<path d="M5 8h11v7a5 5 0 0 1-5 5h-1a5 5 0 0 1-5-5z" fill="#8B5E3C"/><path d="M16 10h2a2 2 0 0 1 0 4h-2" stroke="#8B5E3C" stroke-width="1.8" fill="none"/><path d="M9 3c-1 1.5 1 2.5 0 4M12 3c-1 1.5 1 2.5 0 4" stroke="#B9C4C0" stroke-width="1.2" fill="none"/>'],
+  ['bread', /(?<![가-힣])빵|토스트|샌드위치|브런치|베이글|크루아상/, '#D99A4E', '<path d="M5 10a5 4 0 0 1 5-5h4a5 4 0 0 1 5 5c0 1-1 1.5-1.5 1.5V19H6.5v-7.5C6 11.5 5 11 5 10z" fill="#E6B571"/><path d="M8 11.5h8V17H8z" fill="#F6E1B6"/>'],
+  ['oatmeal', /오트밀|그래놀라|시리얼/, '#C9A46A', '<path d="M3.5 12h17a8.5 8 0 0 1-17 0z" fill="#F3E6CC"/><circle cx="8" cy="11" r="1" fill="#C9A46A"/><circle cx="12" cy="10.5" r="1" fill="#C9A46A"/><circle cx="15.5" cy="11.2" r="1" fill="#C9A46A"/><circle cx="10" cy="12" r="1.3" fill="#4A63C9"/>'],
+  ['tofu', /두부/, '#C8B88A', '<path d="M5 9l7-4 7 4v8l-7 4-7-4z" fill="#FBF7EC" stroke="#DCCFAE"/><path d="M5 9l7 4 7-4M12 13v8" stroke="#DCCFAE" fill="none"/>'],
+  ['fish', /연어|생선|고등어|참치|회(?![가-힣])/, '#F08A6A', '<path d="M3 12c3-5 10-6 14-2l4-3v10l-4-3c-4 4-11 3-14-2z" fill="#F4A07E"/><circle cx="8" cy="11" r="1.1" fill="#3A2A22"/>'],
+  ['chicken', /닭|치킨/, '#D98B3A', '<path d="M14 4a6 6 0 0 1 2 10l-3 3-4-4 3-3A6 6 0 0 1 14 4z" fill="#D98B3A"/><path d="M9 13l-4 4" stroke="#EFE6D6" stroke-width="2.6" stroke-linecap="round"/><circle cx="4.5" cy="18" r="1.6" fill="#EFE6D6"/>'],
+  ['rice', /(?<![가-힣])밥|덮밥|비빔밥|볶음밥|오므라이스|카레|도시락|정식|백반/, '#9DB8A8', '<path d="M3.5 12h17a8.5 8 0 0 1-17 0z" fill="#7FB3D5"/><path d="M5.5 12a6.5 5 0 0 1 13 0z" fill="#fff"/><circle cx="10" cy="9.5" r=".7" fill="#E6E2D6"/><circle cx="13.5" cy="10" r=".7" fill="#E6E2D6"/>'],
+];
+const LETTER_TONES = ['#E8F4EE', '#FDF1DE', '#FCE8E3', '#E6EEFB', '#EFEAFB', '#F4F1E6'];
+function stickerOf(food) {
+  const hit = FOOD_STICKERS.find(([, re]) => re.test(food));
+  return hit ? { key: hit[0], inner: hit[3] } : null;
+}
+// 스티커(흰 테두리 원) 또는 첫 글자 배지
+function stickerHTML(food, cls = '') {
+  const s = stickerOf(food);
+  if (s) return `<span class="ml-stk ${cls}" aria-hidden="true"><svg viewBox="0 0 24 24">${s.inner}</svg></span>`;
+  const ch = [...food.replace(/[\s\d·().,]/g, '')][0] || '?';
+  const tone = LETTER_TONES[[...food].reduce((t, c) => t + c.charCodeAt(0), 0) % LETTER_TONES.length];
+  return `<span class="ml-stk is-letter ${cls}" style="--tone:${tone}" aria-hidden="true">${esc(ch)}</span>`;
+}
+const foodChips = foods => `<ul class="ml-chips">${foods.map((f, k) => `<li style="--r:${((k % 3) - 1) * 3}deg">${stickerHTML(f)}<span>${esc(f)}</span></li>`).join('')}</ul>`;
+const foodsOfMeal = m => (m.foods?.length ? m.foods : m.preset ? PRESET_ITEMS.split('·').map(s => s.trim()) : []);
+
+/* 하루 식탁 시계판: 0시가 위, 시계 방향. 끼니=접시, 간식=과자 접시, 21시 이후 간식·야식=달 영역, 보급=작은 병.
+ * 바깥 링은 같은 날 완료 운동의 시작~끝(둘 다 적힌 경우만 호, 시작만 있으면 점). */
+const DIAL = { S: 320, C: 160, FACE: 122, MAIN: 74, SNACK: 100, RING: 138 };
+const NIGHT_FROM = 21 * 60, NIGHT_TO = 5 * 60;
+const angOf = min => (min / 1440) * 360 - 90;
+const polar = (r, deg) => [DIAL.C + r * Math.cos((deg * Math.PI) / 180), DIAL.C + r * Math.sin((deg * Math.PI) / 180)];
+function arcPath(r, fromMin, toMin) {
+  const a0 = angOf(fromMin), a1 = angOf(toMin < fromMin ? toMin + 1440 : toMin);
+  const [x0, y0] = polar(r, a0), [x1, y1] = polar(r, a1);
+  return `M${x0.toFixed(1)} ${y0.toFixed(1)}A${r} ${r} 0 ${a1 - a0 > 180 ? 1 : 0} 1 ${x1.toFixed(1)} ${y1.toFixed(1)}`;
+}
+function sectorPath(r0, r1, fromMin, toMin) {
+  const a0 = angOf(fromMin), a1 = angOf(toMin < fromMin ? toMin + 1440 : toMin), big = a1 - a0 > 180 ? 1 : 0;
+  const p = (r, a) => polar(r, a).map(v => v.toFixed(1)).join(' ');
+  return `M${p(r1, a0)}A${r1} ${r1} 0 ${big} 1 ${p(r1, a1)}L${p(r0, a1)}A${r0} ${r0} 0 ${big} 0 ${p(r0, a0)}Z`;
+}
+const isNightSnack = m => m.slot === '야식' || (m.slot === '간식' && m.time != null && (m.time >= NIGHT_FROM || m.time < NIGHT_TO));
+const doneWorkouts = day => day.items.filter(i => i.kind === 'workout' && SPORTS.includes(i.sport) && DONE.has(i.status) && i.start != null);
+// 운동 전후 간격(계산값): 끝난 시각이 적힌 운동 뒤, 또는 시작 전
+function gapNote(m, day) {
+  if (m.time == null) return '';
+  const ws = doneWorkouts(day);
+  const after = ws.filter(w => w.end != null && w.end <= m.time).sort((a, b) => b.end - a.end)[0];
+  const before = ws.filter(w => w.start >= (m.timeEnd ?? m.time)).sort((a, b) => a.start - b.start)[0];
+  const gap = v => (v >= 60 ? dur(v) : `${v}분`);
+  const out = [];
+  if (after && m.time - after.end <= 240) out.push(`${LABEL[after.sport]} 끝나고 ${gap(m.time - after.end)} 뒤`);
+  if (before && before.start - (m.timeEnd ?? m.time) <= 240) out.push(`${LABEL[before.sport]} ${gap(before.start - (m.timeEnd ?? m.time))} 전`);
+  return out.join(' · ');
+}
+function bubbleText(m, day) {
+  const foods = foodsOfMeal(m);
+  const time = m.time != null ? `${hhmm(m.time)}${m.timeEnd != null ? `–${hhmm(m.timeEnd)}` : ''}` : '시각 미확인';
+  const parts = [`${m.slot === '식사' ? '끼니 미확인' : m.slot} ${time}`, foods.length ? foods.join('·') : (m.missing ? '기록 없음' : '메뉴 미기록'),
+    m.preset ? PRESET_NAME : '', m.ctx || '', m.rating ? `평가 ${RATE_LABEL[m.rating]}` : '평가 전'];
+  const gap = gapNote(m, day);
+  return { head: parts[0], body: parts.slice(1).filter(Boolean).join(' · '), gap: gap ? `${gap}(계산)` : '' };
+}
+function dishSVG(m, x, y, k, day) {
+  const kind = m.supply ? 'fuel' : isNightSnack(m) ? 'night' : m.slot === '간식' ? 'snack' : 'main';
+  const r = kind === 'main' ? 19 : 12;
+  const food = foodsOfMeal(m)[0];
+  const s = food ? stickerOf(food) : null;
+  const sc = (r * 1.3) / 24;
+  const icon = s ? `<g transform="translate(${(-12 * sc).toFixed(2)} ${(-12 * sc).toFixed(2)}) scale(${sc.toFixed(3)})">${s.inner}</g>`
+    : `<text class="ml-dish-ch" y="${(r * 0.36).toFixed(1)}" style="font-size:${(r * 0.95).toFixed(1)}px">${esc([...(food || m.slot)][0])}</text>`;
+  const b = bubbleText(m, day);
+  return `<g class="ml-dish is-${kind}${m.rating ? ` rt-${m.rating}` : ''}" transform="translate(${x.toFixed(1)} ${y.toFixed(1)})" tabindex="0" role="button"
+    data-x="${x.toFixed(1)}" data-y="${y.toFixed(1)}" data-head="${esc(b.head)}" data-body="${esc(b.body)}" data-gap="${esc(b.gap)}" aria-label="${esc(`${b.head} · ${b.body}${b.gap ? ` · ${b.gap}` : ''}`)}">
+    <g class="ml-dish-in" style="--i:${k}"><circle r="${r + 3}" class="ml-dish-shadow"/><circle r="${r}" class="ml-dish-rim"/><circle r="${(r * 0.74).toFixed(1)}" class="ml-dish-well"/>${icon}</g></g>`;
+}
+function dialSVG(day, ms) {
+  const { S, C, FACE, MAIN, SNACK, RING } = DIAL;
+  let ticks = '';
+  for (let h = 0; h < 24; h++) {
+    const a = angOf(h * 60), big = h % 6 === 0;
+    const [x0, y0] = polar(FACE - (big ? 10 : 5), a), [x1, y1] = polar(FACE - 1, a);
+    ticks += `<path d="M${x0.toFixed(1)} ${y0.toFixed(1)}L${x1.toFixed(1)} ${y1.toFixed(1)}" class="ml-tick${big ? ' big' : ''}"/>`;
+    if (big) { const [tx, ty] = polar(FACE - 22, a); ticks += `<text x="${tx.toFixed(1)}" y="${(ty + 4).toFixed(1)}" class="ml-hour">${h}시</text>`; }
+  }
+  const ws = doneWorkouts(day);
+  const ring = `<circle cx="${C}" cy="${C}" r="${RING}" class="ml-ring-track"/>` + ws.map(w => (w.end != null
+    ? `<path d="${arcPath(RING, w.start, w.end)}" class="ml-ring-arc cmp-sp-${w.sport}"><title>${esc(`${LABEL[w.sport]} ${hhmm(w.start)}–${hhmm(w.end)}`)}</title></path>`
+    : (() => { const [x, y] = polar(RING, angOf(w.start)); return `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="5" class="ml-ring-dot cmp-sp-${w.sport}"><title>${esc(`${LABEL[w.sport]} ${hhmm(w.start)} 시작 · 끝 시각 미확인`)}</title></circle>`; })())).join('');
+  // 접시 배치: 시각 순, 같은 고리에서 너무 가까우면 안쪽으로 비켜 놓는다
+  const real = ms.filter(m => !m.missing);
+  const timed = real.filter(m => m.time != null).sort((a, b) => a.time - b.time);
+  const nightUntimed = real.filter(m => m.time == null && m.slot === '야식');
+  const placed = [];
+  let dishes = '';
+  [...timed, ...nightUntimed].forEach((m, k) => {
+    const main = !m.supply && !isNightSnack(m) && m.slot !== '간식';
+    const t = m.time ?? (24 * 60 - 20 + k * 12) % 1440; // 시각 없는 야식은 달 영역(0시 앞)에 모아 둔다
+    const a = angOf(t), minD = main ? 38 : 26;
+    const tries = main ? [MAIN, MAIN + 24, MAIN - 16] : [SNACK, SNACK - 22, SNACK + 4, MAIN - 6];
+    const r = tries.find(rr => !placed.some(p => Math.hypot(p[0] - polar(rr, a)[0], p[1] - polar(rr, a)[1]) < minD)) ?? tries[0];
+    const [x, y] = polar(r, a);
+    placed.push([x, y]);
+    dishes += dishSVG(m, x, y, k, day);
+  });
+  const [mx, my] = polar(SNACK + 4, angOf(1 * 60));
+  return `<svg viewBox="0 0 ${S} ${S}" class="ml-dial-svg" role="img" aria-label="${esc(dayLong(day))} 하루 식탁: 0시가 위, 시계 방향. 바깥 링은 운동 시간">
+    <circle cx="${C}" cy="${C}" r="${FACE}" class="ml-face"/>
+    <path d="${sectorPath(36, FACE, NIGHT_FROM, NIGHT_TO)}" class="ml-night"/>
+    <path transform="translate(${mx.toFixed(1)} ${my.toFixed(1)})" class="ml-moon" d="M1 -9a9 9 0 1 0 8 13.5A7.5 7.5 0 1 1 1 -9z"/>
+    <circle cx="${C}" cy="${C}" r="${FACE}" class="ml-face-rim"/>${ticks}${ring}${dishes}</svg>`;
+}
+// 요일 캐릭터 반응: 끼니 수만큼 접시, 간식 3번 이상이면 볼 빵빵, 야식이 있으면 달(적힌 사실만, 좋고 나쁨 판정 없음)
+function dayFacts(ms) {
+  const real = ms.filter(m => !m.missing);
+  return {
+    n: real.length,
+    mains: real.filter(m => MAIN_SLOTS.includes(m.slot) || m.slot === '식사').length,
+    snacks: real.filter(m => m.slot === '간식' || m.slot === '야식').length,
+    night: real.some(isNightSnack),
+    preset: ms.some(m => m.slot === '아침' && m.preset),
+  };
+}
+function buddyStage(ms, rep, opts = {}) {
+  const f = dayFacts(ms);
+  const plates = Array.from({ length: Math.min(f.mains, 4) }, (_, k) => `<i style="--k:${k}"></i>`).join('');
+  const crumbs = f.snacks >= 3 ? '<b class="ml-crumb c1"></b><b class="ml-crumb c2"></b><b class="ml-crumb c3"></b>' : '';
+  return `<span class="ml-stage${f.snacks >= 3 ? ' is-puffed' : ''}${rep.state === 'pending' ? ' is-pending' : ''}${opts.big ? ' is-big' : ''}">
+    <span class="ml-stage-buddy">${buddyHTML(null, rep.state, { mini: !opts.big, label: opts.label })}</span>${crumbs}
+    ${f.night ? '<span class="ml-stage-moon" title="야식·밤 간식 있음"></span>' : ''}${f.preset ? `<i class="ml-stage-sp">${SWEET_POTATO}</i>` : ''}
+    ${plates ? `<span class="ml-plates" aria-hidden="true">${plates}</span>` : ''}</span>`;
+}
+
+function menuRow(m, day) {
+  const state = mealState(m);
+  const time = m.time != null ? `${hhmm(m.time)}${m.timeEnd != null ? `–${hhmm(m.timeEnd)}` : ''}` : null;
+  const foods = foodsOfMeal(m);
+  const gap = gapNote(m, day);
+  return `<li class="ml-menu-row is-${state}${m.supply ? ' is-supply' : ''}${isNightSnack(m) ? ' is-night' : ''}">
+    <p class="ml-menu-top"><b class="ml-name">${esc(m.slot === '식사' ? '끼니 미확인' : m.slot)}</b><span class="ml-leader" aria-hidden="true"></span>${m.missing ? '' : `<span class="ml-time tnum${time ? '' : ' unknown'}">${time || '시각 미확인'}</span>`}</p>
+    ${foods.length ? foodChips(foods) : `<p class="ml-none">${m.missing ? '기록 없음' : '메뉴 미기록'}</p>`}
+    <p class="ml-tags">${state === 'pending' ? '' : `<span class="ml-rate ml-rate--${state}">${RATE_LABEL[state]}</span>`}${ctxTag(m.ctx)}${m.preset ? presetTag() : ''}${m.photoNote ? '<span class="ml-ctx">사진 언급 · 링크 없음</span>' : ''}${gap ? `<span class="ml-gap" title="운동 시각과 식사 시각의 차이(계산값)">${esc(gap)}</span>` : ''}</p>
+    ${m.supply && !m.missing ? fuelBlock(m, day) : (m.gut ? `<p class="ml-meta">속 상태 “${esc(m.gut)}”</p>` : '')}
+    ${photoFrame(m)}</li>`;
+}
+function dayPanel(d, i, ms, selected) {
+  const rep = dayRep(ms);
+  const f = dayFacts(ms);
+  const rows = [];
+  MEAL_SLOTS.forEach(s => {
+    const list = ms.filter(m => m.slot === s);
+    if (list.length) rows.push(...list.map(m => menuRow(m, d)));
+    else if (MAIN_SLOTS.includes(s)) rows.push(`<li class="ml-menu-row is-none is-empty"><p class="ml-menu-top"><b class="ml-name">${s}</b><span class="ml-leader" aria-hidden="true"></span><span class="ml-rate ml-rate--none">미기록</span></p></li>`);
+  });
+  const untimed = ms.filter(m => !m.missing && m.time == null && m.slot !== '야식');
+  const quip = [f.snacks >= 3 ? `간식·야식 ${f.snacks}번 — 볼이 빵빵!` : '', f.night ? '밤 간식은 달 아래에 모았어요' : ''].filter(Boolean).join(' · ');
+  return `<div class="ml-panel${selected ? ' is-in' : ''}" id="meal-day-${i}" role="tabpanel" aria-label="${esc(dayLong(d))} 식탁"${selected ? '' : ' hidden'}>
+    <div class="ml-table">
+      <figure class="ml-dial">
+        ${dialSVG(d, ms)}
+        <div class="ml-dial-center">${buddyStage(ms, rep, { big: true, label: `민트밥 ${RATE_LABEL[rep.state]} · ${dayLong(d)}` })}<b>${esc(dayShort(d))}</b><small>${f.n}끼${f.snacks ? ` · 간식 ${f.snacks}` : ''}</small></div>
+        <div class="ml-bubble" role="status" hidden></div>
+        ${untimed.length ? `<figcaption class="ml-tray"><span>시각 미확인</span>${untimed.map(m => `<span class="ml-tray-dish" title="${esc(bubbleText(m, d).body)}">${stickerHTML(foodsOfMeal(m)[0] || m.slot)}${esc(m.slot)}</span>`).join('')}</figcaption>` : ''}
+      </figure>
+      <div class="ml-menu">
+        <header class="ml-menu-head"><b>${esc(dayLong(d))}</b><span>${f.n}끼 · ${rep.n ? `평가 ${rep.n}건 평균 ${RATE_LABEL[rep.state]}(계산값)` : '평가 전'}</span>${quip ? `<em>${esc(quip)}</em>` : ''}</header>
+        <ol class="ml-menu-list">${rows.join('')}</ol>
+      </div>
+    </div></div>`;
+}
+
+// 주간 패턴: 요일 × 끼니 칸. 적힌 끼니 수만큼 진하게, '미기록'이라 적힌 칸은 빗금, 아침 기본은 고구마 스티커
+function heatmap(perDay) {
+  const cols = ['아침', '점심', '저녁', '간식', '야식'];
+  if (perDay.some(x => x.ms.some(m => m.slot === '보급'))) cols.push('보급');
+  const head = `<span></span>${cols.map(c => `<b>${c}</b>`).join('')}`;
+  const rows = perDay.map(({ d, ms }) => `<b class="ml-hm-day">${esc(dayShort(d))}</b>${cols.map(c => {
+    const list = ms.filter(m => m.slot === c);
+    const n = list.filter(m => !m.missing).length;
+    const miss = !n && list.some(m => m.missing);
+    const preset = c === '아침' && list.some(m => m.preset);
+    const tip = `${dayLong(d)} ${c}: ${n ? `${n}번` : miss ? '미기록' : '없음'}${preset ? ` · ${PRESET_NAME}` : ''}`;
+    return `<span class="ml-hm-cell lv${Math.min(n, 3)}${miss ? ' is-missing' : ''}" title="${esc(tip)}" aria-label="${esc(tip)}">${preset ? SWEET_POTATO : n > 1 ? `<i class="tnum">${n}</i>` : ''}</span>`;
+  }).join('')}`).join('');
+  return `<div class="ml-heat"><p class="tl-sub">주간 패턴</p><div class="ml-hm" style="--cols:${cols.length}" role="group" aria-label="요일별 끼니 기록">${head}${rows}</div>
+    <p class="ml-hm-legend"><i class="lv1"></i>1번 <i class="lv2"></i>2번 <i class="lv3"></i>3번+ <i class="is-missing"></i>미기록 ${SWEET_POTATO}${PRESET_NAME}</p></div>`;
+}
+// 자주 먹은 것 TOP: 적힌 음식 이름에서 수량(2개·500ml 등)만 떼고 같은 이름끼리 센다(같은 끼니 안 중복 제외)
+const foodKey = f => f.replace(/\s*\d+(?:\.\d+)?\s*(?:개|잔|컵|병|캔|봉지?|장|조각|그릇|ml|mL|g|kg|인분)?$/, '').trim() || f;
+function topBoard(all) {
+  const box = new Map();
+  all.forEach(m => {
+    if (m.preset && !m.foods?.length) { const e = box.get('preset') || { label: PRESET_NAME, food: '고구마', n: 0 }; e.n++; box.set('preset', e); return; }
+    new Set((m.foods || []).map(foodKey)).forEach(k => {
+      const e = box.get(`t:${k}`) || { label: k, food: k, n: 0 };
+      e.n++;
+      box.set(`t:${k}`, e);
+    });
+  });
+  const top = [...box.values()].sort((a, b) => b.n - a.n).slice(0, 8);
+  if (!top.length) return '';
+  return `<div class="ml-topboard"><p class="tl-sub">자주 먹은 것 TOP</p><ol class="ml-board">${top.map((e, k) => `<li style="--r:${[-6, 4, -2, 7, -4, 2, -7, 5][k]}deg;--s:${(1 + Math.min(e.n - 1, 4) * 0.08).toFixed(2)}">
+    ${stickerHTML(e.food, 'is-big')}<span class="ml-board-name">${esc(e.label)}</span><b class="tnum">×${e.n}</b></li>`).join('')}</ol>
+    <p class="ml-hm-legend">적힌 음식 이름을 센 것(같은 끼니 안 중복 제외). 양·열량은 보지 않습니다.</p></div>`;
+}
+
 function meals(model) {
   const perDay = model.days.map((d, i) => ({ d, i, ms: dayMeals(d) }));
   const withMeals = perDay.filter(x => x.ms.length);
-  if (!withMeals.length) return section('meal-records', 'ml-section', head('FUEL', '식단', 'meal-records') + emptyState('하루 기록에 "• 식사: 아침 07:10 아침 기본, 점심 …" 줄이 들어오면 끼니별로 보여 줍니다.'));
+  if (!withMeals.length) return section('meal-records', 'ml-section', head('FUEL', '식단', 'meal-records') + emptyState('하루 기록에 "• 식사: 아침 07:10 아침 기본, 점심 …" 줄이 들어오면 하루 식탁(시계판)과 주간 패턴을 보여 줍니다.'));
   const all = withMeals.flatMap(x => x.ms).filter(m => !m.missing);
   const rated = all.filter(m => m.rating);
-  const untimed = all.filter(m => m.time == null);
+  const snacks = all.filter(m => m.slot === '간식' || m.slot === '야식');
   const photos = all.filter(m => m.photo);
   const presetDays = perDay.filter(x => x.ms.some(m => m.slot === '아침' && m.preset));
+  const sel = withMeals[withMeals.length - 1].i; // 기본은 기록이 있는 마지막 날
 
-  // 주간 띠: 날마다 대표 표정(mini). 평가가 있는 끼니만 평균(계산값), 없으면 평가 전, 끼니가 없으면 미기록
-  const week = `<ol class="ml-week" aria-label="요일별 식단 대표 표정">${perDay.map(({ d, i, ms }) => {
+  // 요일 캐릭터 줄 = 날짜 고르기
+  const tabs = `<div class="ml-cast" role="tablist" aria-label="요일별 식탁 고르기">${perDay.map(({ d, i, ms }) => {
     const rep = dayRep(ms);
-    const n = ms.filter(m => !m.missing).length;
-    const preset = ms.some(m => m.slot === '아침' && m.preset);
-    const tip = `${dayLong(d)} · ${n}끼 · ${rep.n ? `평가 ${rep.n}건 평균 ${RATE_LABEL[rep.state]}(계산값)` : RATE_LABEL[rep.state]}${preset ? ` · ${PRESET_NAME}` : ''}`;
-    const inner = `<span class="ml-week-buddy${rep.state === 'pending' ? ' is-pending' : ''}">${buddyHTML(null, rep.state, { mini: true, label: tip })}${preset ? `<i class="ml-week-sp">${SWEET_POTATO}</i>` : ''}</span><b>${esc(dayShort(d))}</b><small>${n ? `${n}끼` : '–'}</small>`;
-    return `<li>${n ? `<a href="#meal-day-${i}" title="${esc(tip)}">${inner}</a>` : `<span class="is-empty" title="${esc(tip)}">${inner}</span>`}</li>`;
-  }).join('')}</ol>`;
+    const f = dayFacts(ms);
+    const tip = `${dayLong(d)} · ${f.n}끼${f.snacks ? ` · 간식·야식 ${f.snacks}` : ''} · ${rep.n ? `평가 평균 ${RATE_LABEL[rep.state]}(계산값)` : RATE_LABEL[rep.state]}`;
+    return `<button type="button" role="tab" class="ml-cast-btn" aria-selected="${i === sel}" aria-controls="meal-day-${i}" data-day="${i}" title="${esc(tip)}"${f.n ? '' : ' disabled'}>
+      ${buddyStage(ms, rep, { label: tip })}<b>${esc(dayShort(d))}</b><small>${f.n ? `${f.n}끼` : '–'}</small></button>`;
+  }).join('')}</div>`;
 
-  const presetBar = `<div class="ml-presetbar">${presetTag(true)}<span>${PRESET_ITEMS}</span><strong class="tnum">${presetDays.length}/${model.days.length}일</strong><span class="ml-presetdots" aria-hidden="true">${perDay.map(({ d, ms }) => `<i class="${ms.some(m => m.slot === '아침' && m.preset) ? 'on' : ''}">${esc(dayShort(d))}</i>`).join('')}</span></div>`;
-
-  const metrics = `<div class="metrics ml-metrics">
-    <div class="metric"><span>기록한 끼니</span><strong class="tnum">${all.length}</strong></div>
-    <div class="metric"><span>평가 적힘</span><strong class="tnum">${rated.length}<small class="u">/${all.length}</small></strong></div>
-    <div class="metric"><span>시각 미확인</span><strong class="tnum">${untimed.length}</strong></div>
-    <div class="metric"><span>사진 링크</span><strong class="tnum">${photos.length}</strong></div></div>`;
-
-  const cards = withMeals.map(({ d, i, ms }) => {
-    const has = s => ms.some(m => m.slot === s);
-    const rows = [];
-    MEAL_SLOTS.forEach(s => {
-      const list = ms.filter(m => m.slot === s);
-      if (list.length) rows.push(...list.map(m => slotRow(m, d)));
-      else if (MAIN_SLOTS.includes(s)) rows.push(emptySlot(s, d));
-      else if (s === '보급' && !has('보급') && d.items.some(w => w.kind === 'workout' && SPORTS.includes(w.sport) && DONE.has(w.status) && w.minutes >= 60)) rows.push(emptySlot('보급', d));
-    });
-    const rep = dayRep(ms);
-    const n = ms.filter(m => !m.missing).length;
-    return `<article class="ml-day" id="meal-day-${i}" aria-label="${esc(dayLong(d))} 식단">
-      <header class="ml-day-head"><b>${esc(dayLong(d))}</b><span>${n}끼 · ${rep.n ? `평가 ${rep.n}건 평균 ${RATE_LABEL[rep.state]}(계산값)` : '평가 전'}</span></header>
-      <ol class="ml-line">${rows.join('')}</ol></article>`;
-  }).join('');
+  const facts = `<ul class="ml-facts">
+    <li><b class="tnum">${all.length}</b>끼 기록</li><li><b class="tnum">${rated.length}</b>/${all.length} 평가 적힘</li>
+    <li><b class="tnum">${snacks.length}</b>간식·야식</li><li>${SWEET_POTATO}<b class="tnum">${presetDays.length}</b>/${model.days.length}일 ${PRESET_NAME}</li>
+    ${photos.length ? `<li><b class="tnum">${photos.length}</b>사진 링크</li>` : ''}</ul>`;
 
   const note = rated.length
-    ? '표정은 기록에 적힌 평가를 그대로 보여 줍니다. 하루 대표 표정은 평가가 적힌 끼니만 평균한 계산값입니다.'
-    : '평가 단계가 적혀 있지 않아 민트밥은 "평가 전"(회색·반투명) 표정으로 둡니다. 판정은 기록 쪽에서 정합니다.';
+    ? '표정은 기록에 적힌 평가 그대로, 하루 대표 표정은 평가가 적힌 끼니만 평균한 계산값입니다.'
+    : '평가 단계가 적혀 있지 않아 민트밥은 "평가 전"(회색·반투명) 표정으로 둡니다.';
   return section('meal-records', 'ml-section', `${head('FUEL', '식단', 'meal-records', `<span class="chip">${all.length}끼 · 평가 ${rated.length}</span>`)}
-    ${week}${presetBar}${metrics}
-    <div class="ml-days">${cards}</div>
-    <p class="summary">${note} 보급 게이지는 시간당 탄수화물이 적혔거나 연결된 운동 시간으로 나눌 수 있을 때만 그립니다(눈금 0~120g/h).</p>`);
+    ${tabs}${facts}
+    <div class="ml-panels">${withMeals.map(({ d, i, ms }) => dayPanel(d, i, ms, i === sel)).join('')}</div>
+    <div class="ml-week-grid">${heatmap(perDay)}${topBoard(all)}</div>
+    <p class="summary">${note} 시계판은 0시가 위이고, 바깥 링은 같은 날 완료 운동(시작·끝 시각이 적힌 것만 호)입니다. 운동 전후 간격은 적힌 시각으로 계산했습니다. 보급 게이지는 시간당 탄수화물이 적혔거나 연결된 운동 시간으로 나눌 수 있을 때만 그립니다.</p>`);
+}
+
+// 식단: 요일 고르기(접시가 차례로 놓임), 접시 말풍선(마우스 올림·포커스·탭)
+function bindMeals(root) {
+  const sec = root.querySelector('.ml-section');
+  if (!sec) return;
+  sec.querySelectorAll('.ml-cast-btn').forEach(btn => btn.addEventListener('click', () => {
+    const panel = sec.querySelector(`#${btn.getAttribute('aria-controls')}`);
+    if (!panel || btn.getAttribute('aria-selected') === 'true') return;
+    sec.querySelectorAll('.ml-cast-btn').forEach(b => b.setAttribute('aria-selected', String(b === btn)));
+    sec.querySelectorAll('.ml-panel').forEach(p => { p.hidden = p !== panel; p.classList.remove('is-in'); });
+    void panel.offsetWidth; // 접시 놓이는 효과를 다시 시작
+    panel.classList.add('is-in');
+  }));
+  const show = dish => {
+    const dial = dish.closest('.ml-dial'), bub = dial.querySelector('.ml-bubble');
+    bub.innerHTML = `<b>${esc(dish.dataset.head)}</b><span>${esc(dish.dataset.body)}</span>${dish.dataset.gap ? `<small>${esc(dish.dataset.gap)}</small>` : ''}`;
+    bub.style.left = `${(dish.dataset.x / DIAL.S) * 100}%`;
+    bub.style.top = `${(dish.dataset.y / DIAL.S) * 100}%`;
+    bub.classList.toggle('is-below', dish.dataset.y < DIAL.C - 30);
+    bub.hidden = false;
+    dial.querySelectorAll('.ml-dish.is-active').forEach(x => x.classList.remove('is-active'));
+    dish.classList.add('is-active');
+  };
+  const hide = dial => { const bub = dial.querySelector('.ml-bubble'); if (bub) bub.hidden = true; dial.querySelectorAll('.ml-dish.is-active').forEach(x => x.classList.remove('is-active')); };
+  sec.querySelectorAll('.ml-dial').forEach(dial => {
+    dial.addEventListener('pointerover', e => { const d = e.target.closest('.ml-dish'); if (d && e.pointerType === 'mouse') show(d); });
+    dial.addEventListener('pointerleave', e => { if (e.pointerType === 'mouse') hide(dial); });
+    dial.addEventListener('click', e => { const d = e.target.closest('.ml-dish'); if (d) show(d); else hide(dial); });
+    dial.addEventListener('focusin', e => { const d = e.target.closest('.ml-dish'); if (d) show(d); });
+    dial.addEventListener('focusout', () => hide(dial));
+    dial.addEventListener('keydown', e => { if (e.key === 'Escape') hide(dial); });
+  });
 }
 
 /* ⑥ 수면 밴드·체중 */
@@ -945,6 +1158,7 @@ function hydrate(root, model, st, latestWeek = true) {
       : { minutes: m, decorative: true }));
   }
   bindSportScenes(root, model, st, latestWeek);
+  bindMeals(root);
   // 섹션 등장 순서 + dashboard.css의 .anim.in 진입 효과(링 목록 막대 등)
   const sections = root.querySelectorAll('.rp-section');
   sections.forEach(el => el.classList.add('anim'));

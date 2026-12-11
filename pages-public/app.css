@@ -355,42 +355,140 @@
 .wk-chip.is-on .wk-bar { background: rgba(255, 255, 255, .16); }
 .wk-bar i { display: block; height: 100%; width: calc(var(--p) * 100%); background: var(--mint); border-radius: 3px; }
 
-/* ⑤ 식단: 주간 띠(mini 민트밥) → 아침 기본 → 숫자 → 하루 끼니 타임라인 카드 */
-.ml-week { list-style: none; margin: 0 0 12px; padding: 0; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 6px; }
-.ml-week a, .ml-week .is-empty { display: grid; justify-items: center; gap: 2px; padding: 8px 4px 6px; border-radius: 12px; background: var(--bg); color: inherit; text-decoration: none; font-size: .76rem; }
-.ml-week a:hover, .ml-week a:focus-visible { background: var(--meal-soft); outline: 2px solid transparent; box-shadow: 0 0 0 2px var(--mint); }
-.ml-week small { color: var(--muted); font-size: .68rem; }
-.ml-week-buddy { position: relative; width: 36px; height: 36px; display: block; border-radius: 50%; background: var(--surface); box-shadow: 0 0 0 1px var(--line); }
-.ml-week-buddy .mb { width: 100%; height: 100%; display: block; }
-.ml-week-sp { position: absolute; right: -6px; top: -6px; display: grid; }
-.ml-week-sp .ml-sp { width: 14px; height: 14px; }
-.ml-presetbar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin-bottom: 12px; padding: 8px 12px; border-radius: 12px; background: #FBF4F7; font-size: .82rem; }
-.ml-presetbar strong { color: #7A3558; }
-.ml-presetdots { display: inline-flex; gap: 4px; margin-left: auto; }
-.ml-presetdots i { font-style: normal; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; font-size: .66rem; color: var(--muted); border: 1px dashed #E3C6D4; }
-.ml-presetdots i.on { background: #B0577E; border-color: #B0577E; color: #fff; font-weight: 700; }
+/* ⑤ 식단: 요일 캐릭터 줄 → 하루 식탁 시계판 + 메뉴판 → 주간 패턴·TOP 스티커 보드 */
+.ml-cast { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 6px; margin: 0 0 10px; }
+.ml-cast-btn { all: unset; box-sizing: border-box; display: grid; justify-items: center; gap: 1px; padding: 8px 2px 6px; border-radius: 14px; background: var(--bg); cursor: pointer; font-size: .76rem; transition: transform .15s, background-color .15s; }
+.ml-cast-btn small { color: var(--muted); font-size: .66rem; }
+.ml-cast-btn:hover:not(:disabled) { transform: translateY(-2px); }
+.ml-cast-btn:focus-visible { outline: 2px solid var(--mint-strong); outline-offset: 2px; }
+.ml-cast-btn[aria-selected="true"] { background: var(--meal-soft); box-shadow: inset 0 0 0 2px var(--meal); }
+.ml-cast-btn:disabled { cursor: default; opacity: .55; }
+/* 민트밥 무대: 접시(끼니 수), 볼 빵빵(간식·야식 3번+), 달(밤 간식), 고구마(아침 기본) */
+.ml-stage { position: relative; display: block; width: 42px; height: 46px; }
+.ml-stage.is-big { width: 96px; height: 100px; }
+.ml-stage-buddy { display: block; width: 42px; height: 42px; }
+.ml-stage.is-big .ml-stage-buddy { width: 92px; height: 92px; margin: 0 auto; }
+.ml-stage-buddy .mb { width: 100%; height: 100%; display: block; transform-origin: 50% 85%; }
+.ml-stage.is-pending .mb { filter: grayscale(1); opacity: .5; }
+.ml-stage.is-pending .mb * { animation: none !important; }
+.ml-stage.is-puffed .mb { animation: ml-puff 1.4s ease-in-out infinite alternate; }
+@keyframes ml-puff { from { transform: scale(1.08, .95); } to { transform: scale(1.14, .92); } }
+.ml-crumb { position: absolute; width: 5px; height: 5px; border-radius: 50%; background: #B5814E; animation: ml-crumb 1.8s ease-in-out infinite; }
+.ml-crumb.c1 { left: -2px; top: 10px; } .ml-crumb.c2 { right: -3px; top: 16px; animation-delay: -.6s; background: #F7A8C4; } .ml-crumb.c3 { right: 4px; top: 2px; animation-delay: -1.2s; width: 4px; height: 4px; }
+.is-big .ml-crumb { width: 8px; height: 8px; } .is-big .ml-crumb.c1 { left: 2px; top: 26px; } .is-big .ml-crumb.c2 { right: 0; top: 40px; } .is-big .ml-crumb.c3 { right: 12px; top: 8px; }
+@keyframes ml-crumb { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-4px); } }
+.ml-stage-moon { position: absolute; left: -2px; top: -2px; width: 12px; height: 12px; border-radius: 50%; box-shadow: 3px -2px 0 0 #F2C94C; transform: rotate(-20deg); }
+.is-big .ml-stage-moon { width: 18px; height: 18px; box-shadow: 5px -3px 0 0 #F2C94C; left: 2px; top: 0; }
+.ml-stage-sp { position: absolute; right: -6px; top: -4px; display: grid; }
+.is-big .ml-stage-sp { right: 0; top: 0; } .is-big .ml-stage-sp .ml-sp { width: 22px; height: 22px; }
+.ml-plates { position: absolute; left: 50%; bottom: 0; transform: translateX(-50%); display: flex; }
+.ml-plates i { width: 13px; height: 5px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 1.2px #B9C9C2, 0 1px 0 1.2px #DCE6E1; margin-left: -4px; }
+.ml-plates i:first-child { margin-left: 0; }
+.is-big .ml-plates i { width: 22px; height: 8px; margin-left: -6px; }
+.ml-facts { list-style: none; margin: 0 0 14px; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; font-size: .78rem; color: var(--muted); }
+.ml-facts li { display: inline-flex; align-items: center; gap: 4px; padding: 4px 10px; border-radius: 99px; background: var(--bg); }
+.ml-facts b { color: var(--ink); font-size: .92rem; }
+/* 하루 식탁 */
+.ml-table { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); gap: 18px; align-items: start; }
+.ml-table .ml-dial { max-width: 360px; width: 100%; justify-self: center; position: sticky; top: 16px; }
+.ml-dial { position: relative; margin: 0; }
+.ml-dial-svg { display: block; width: 100%; height: auto; overflow: visible; }
+.ml-face { fill: #FFFCF4; }
+.ml-face-rim { fill: none; stroke: #E8DCC4; stroke-width: 3; stroke-dasharray: 1 5; stroke-linecap: round; }
+.ml-night { fill: #DDE4F4; opacity: .75; }
+.ml-moon { fill: #F2C94C; }
+.ml-tick { stroke: #DDD5C4; stroke-width: 1.2; }
+.ml-tick.big { stroke: #B7AE9C; stroke-width: 2; }
+.ml-hour { font-size: 10px; fill: var(--muted); text-anchor: middle; font-weight: 600; }
+.ml-ring-track { fill: none; stroke: var(--bg-deep, #E6EFEB); stroke-width: 10; }
+.ml-ring-arc { fill: none; stroke-width: 10; stroke-linecap: round; }
+.ml-ring-arc.cmp-sp-swim, .ml-ring-dot.cmp-sp-swim { stroke: var(--swim); fill: var(--swim); }
+.ml-ring-arc.cmp-sp-bike, .ml-ring-dot.cmp-sp-bike { stroke: var(--bike); fill: var(--bike); }
+.ml-ring-arc.cmp-sp-run, .ml-ring-dot.cmp-sp-run { stroke: var(--run); fill: var(--run); }
+.ml-ring-arc.cmp-sp-other, .ml-ring-dot.cmp-sp-other { stroke: var(--other); fill: var(--other); }
+.ml-ring-arc { fill: none !important; }
+.ml-dish { cursor: pointer; outline: none; }
+.ml-dish-shadow { fill: rgba(40, 30, 10, .09); transform: translate(1.5px, 2.5px); }
+.ml-dish-rim { fill: #fff; stroke: #D9D2C3; stroke-width: 1.5; }
+.ml-dish-well { fill: #F7F3EA; }
+.ml-dish.is-snack .ml-dish-rim { fill: #FFF4E3; stroke: #E4C08A; stroke-dasharray: 3 2; }
+.ml-dish.is-snack .ml-dish-well { fill: #FFF9F0; }
+.ml-dish.is-night .ml-dish-rim { fill: #3A4A6B; stroke: #F2C94C; }
+.ml-dish.is-night .ml-dish-well { fill: #4B5D82; }
+.ml-dish.is-night .ml-dish-ch { fill: #fff; }
+.ml-dish.is-fuel .ml-dish-rim { fill: var(--meal-soft); stroke: var(--meal); }
+.ml-dish.rt-great .ml-dish-rim, .ml-dish.rt-good .ml-dish-rim { stroke: #3BAA77; stroke-width: 2.2; }
+.ml-dish.rt-okay .ml-dish-rim { stroke: #E0B43A; stroke-width: 2.2; }
+.ml-dish.rt-meh .ml-dish-rim, .ml-dish.rt-bad .ml-dish-rim { stroke: #D46A6A; stroke-width: 2.2; }
+.ml-dish-ch { text-anchor: middle; font-weight: 800; fill: var(--ink); }
+.ml-dish-in { transition: transform .18s; }
+.ml-dish:hover .ml-dish-in, .ml-dish.is-active .ml-dish-in { transform: scale(1.14); }
+.ml-dish:focus-visible .ml-dish-rim { stroke: var(--mint-strong); stroke-width: 3; }
+.ml-panel.is-in .ml-dish-in { animation: ml-drop .5s cubic-bezier(.3, 1.5, .5, 1) both; animation-delay: calc(var(--i) * 90ms + 120ms); }
+@keyframes ml-drop { from { transform: translateY(-16px) scale(.5); opacity: 0; } to { transform: none; opacity: 1; } }
+.ml-panel.is-in .ml-ring-arc { animation: ml-ring .8s ease-out both; stroke-dasharray: 400; }
+@keyframes ml-ring { from { stroke-dashoffset: 400; } to { stroke-dashoffset: 0; } }
+.ml-dial-center { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); display: grid; justify-items: center; text-align: center; pointer-events: none; }
+.ml-dial-center b { font-size: .9rem; margin-top: 2px; }
+.ml-dial-center small { font-size: .7rem; color: var(--muted); }
+.ml-dial-center .ml-stage.is-big { width: 74px; height: 78px; }
+.ml-dial-center .ml-stage.is-big .ml-stage-buddy { width: 70px; height: 70px; }
+.ml-bubble { position: absolute; z-index: 3; transform: translate(-50%, calc(-100% - 24px)); width: max-content; max-width: 210px; padding: 7px 10px; border-radius: 10px; background: var(--ink); color: #fff; font-size: .74rem; line-height: 1.4; pointer-events: none; display: grid; gap: 1px; box-shadow: 0 6px 18px rgba(0, 0, 0, .18); }
+.ml-bubble.is-below { transform: translate(-50%, 24px); }
+.ml-bubble::after { content: ''; position: absolute; left: 50%; bottom: -5px; width: 10px; height: 10px; background: inherit; transform: translateX(-50%) rotate(45deg); }
+.ml-bubble.is-below::after { bottom: auto; top: -5px; }
+.ml-bubble small { color: #BFE3D3; }
+.ml-tray { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px; margin-top: 6px; font-size: .74rem; color: var(--muted); }
+.ml-tray-dish { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px 2px 2px; border-radius: 99px; background: var(--bg); color: var(--ink); }
+/* 메뉴판 */
+.ml-menu { padding: 12px 14px; border-radius: 16px; background: #FFFCF5; box-shadow: inset 0 0 0 1px #EFE6D3; }
+.ml-menu-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; margin-bottom: 8px; font-size: .86rem; }
+.ml-menu-head span { font-size: .74rem; color: var(--muted); }
+.ml-menu-head em { flex-basis: 100%; font-style: normal; font-size: .76rem; font-weight: 700; color: #B0577E; }
+.ml-menu-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.ml-menu-row { display: grid; gap: 4px; }
+.ml-menu-top { display: flex; align-items: baseline; gap: 6px; margin: 0; font-size: .8rem; }
+.ml-leader { flex: 1; border-bottom: 2px dotted #E2D7C1; transform: translateY(-3px); min-width: 12px; }
+.ml-menu-row.is-night .ml-name { color: #3A4A6B; }
+.ml-menu-row.is-night .ml-name::after { content: ' ☾'; color: #E0B43A; }
+.ml-chips { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.ml-chips li { display: inline-flex; align-items: center; gap: 5px; padding: 2px 10px 2px 2px; border-radius: 99px; background: #fff; font-size: .8rem; box-shadow: 0 1px 2px rgba(60, 40, 10, .1), inset 0 0 0 1px #EFE6D3; transform: rotate(var(--r, 0deg)); }
+.ml-stk { display: inline-grid; place-items: center; flex: none; width: 24px; height: 24px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 2px #fff, 0 1px 3px rgba(60, 40, 10, .25); font-size: .72rem; font-weight: 800; color: var(--ink); }
+.ml-stk svg { width: 20px; height: 20px; display: block; }
+.ml-stk.is-letter { background: var(--tone); }
+.ml-stk.is-big { width: 46px; height: 46px; box-shadow: 0 0 0 3px #fff, 0 3px 8px rgba(60, 40, 10, .22); font-size: 1.15rem; }
+.ml-stk.is-big svg { width: 36px; height: 36px; }
+.ml-tags:empty { display: none; }
+.ml-tags { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin: 0; }
+.ml-gap { font-size: .7rem; padding: 1px 8px; border-radius: 99px; background: #E6EEFB; color: #3559A8; }
+/* 주간 패턴 · TOP 보드 */
+.ml-week-grid { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 18px; margin-top: 18px; }
+.ml-hm { display: grid; grid-template-columns: 34px repeat(var(--cols), minmax(0, 1fr)); gap: 4px; align-items: center; }
+.ml-hm > b { font-size: .7rem; color: var(--muted); text-align: center; font-weight: 600; }
+.ml-hm > b.ml-hm-day { font-size: .78rem; color: var(--ink); text-align: left; }
+.ml-hm-cell, .ml-hm-legend i { display: grid; place-items: center; height: 28px; border-radius: 8px; background: var(--bg); }
+.ml-hm-cell.lv1, .ml-hm-legend i.lv1 { background: color-mix(in srgb, var(--meal) 38%, white); }
+.ml-hm-cell.lv2, .ml-hm-legend i.lv2 { background: color-mix(in srgb, var(--meal) 70%, white); }
+.ml-hm-cell.lv3, .ml-hm-legend i.lv3 { background: color-mix(in srgb, var(--meal) 100%, #7A5A1A 10%); color: #fff; }
+.ml-hm-cell.is-missing, .ml-hm-legend i.is-missing { background: repeating-linear-gradient(135deg, #EEF1F0 0 4px, #fff 4px 8px); box-shadow: inset 0 0 0 1px #DDE3E1; }
+.ml-hm-cell i { font-style: normal; font-size: .7rem; font-weight: 800; }
+.ml-hm-cell .ml-sp { width: 18px; height: 18px; }
+.ml-hm-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin: 8px 0 0; font-size: .7rem; color: var(--muted); }
+.ml-hm-legend i { display: inline-block; width: 14px; height: 14px; border-radius: 4px; }
+.ml-board { list-style: none; margin: 0; padding: 14px 10px; display: flex; flex-wrap: wrap; justify-content: center; gap: 12px 8px; border-radius: 16px; background: radial-gradient(circle, #EADFC9 1px, transparent 1.4px) 0 0 / 14px 14px, #FBF6EC; }
+.ml-board li { display: grid; justify-items: center; gap: 3px; width: 74px; transform: rotate(var(--r)) scale(var(--s)); transition: transform .2s; }
+.ml-board li:hover { transform: rotate(0) scale(calc(var(--s) * 1.08)); }
+.ml-board-name { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .74rem; font-weight: 600; }
+.ml-board b { font-size: .72rem; color: #B0577E; }
+@media (prefers-reduced-motion: reduce) {
+  .ml-stage.is-puffed .mb { animation: none; transform: scale(1.1, .94); }
+  .ml-crumb, .ml-panel.is-in .ml-dish-in, .ml-panel.is-in .ml-ring-arc { animation: none; }
+  .ml-dish-in, .ml-cast-btn, .ml-board li { transition: none; }
+}
 .ml-preset { display: inline-flex; align-items: center; gap: 3px; font-size: .7rem; font-weight: 700; color: #7A3558; background: #F6E6EE; border-radius: 99px; padding: 1px 8px 1px 4px; white-space: nowrap; }
 .ml-preset--lg { font-size: .8rem; padding: 3px 10px 3px 6px; }
 .ml-sp { width: 14px; height: 14px; }
 .ml-preset--lg .ml-sp { width: 18px; height: 18px; }
-.ml-metrics { grid-template-columns: repeat(4, minmax(0, 1fr)); margin: 0 0 14px; }
-.ml-days { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(340px, 100%), 1fr)); gap: 12px; }
-.ml-day { padding: 12px; border-radius: 14px; background: var(--bg); scroll-margin-top: 16px; }
-.ml-day-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 10px; margin-bottom: 8px; font-size: .86rem; }
-.ml-day-head span { font-size: .74rem; color: var(--muted); }
-.ml-line { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
-.ml-slot { position: relative; display: grid; grid-template-columns: 60px minmax(0, 1fr) auto; gap: 10px; align-items: start; }
-/* 끼니 사이를 잇는 세로선 */
-.ml-slot + .ml-slot::before { content: ""; position: absolute; left: 29px; top: -9px; height: 10px; border-left: 2px dotted var(--line); }
-.ml-buddy { width: 60px; height: 60px; display: grid; place-items: center; border-radius: 16px; background: var(--surface); box-shadow: 0 0 0 1px var(--line); }
-.ml-buddy .mb { width: 56px; height: 56px; display: block; }
-.ml-slot.is-supply .ml-buddy { background: var(--meal-soft); }
-/* 평가 전: 중립 얼굴을 회색·반투명으로(판정 아님) */
-.ml-buddy.is-pending .mb, .ml-week-buddy.is-pending .mb { filter: grayscale(1); opacity: .5; }
-.ml-buddy.is-pending .mb *, .ml-week-buddy.is-pending .mb * { animation: none !important; }
-.ml-slot.is-empty .ml-buddy { background: transparent; border: 1.5px dashed var(--line); }
-.ml-body { min-width: 0; padding-top: 2px; }
-.ml-top { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; margin: 0; font-size: .8rem; }
 .ml-name { font-size: .86rem; }
 .ml-time { color: var(--ink); font-size: .76rem; }
 .ml-time.unknown { color: var(--muted); font-style: italic; }
@@ -402,9 +500,7 @@
 .ml-rate--none, .ml-rate--skipped { background: transparent; border: 1px dashed var(--line); }
 .ml-ctx { display: inline-flex; align-items: center; gap: 3px; font-size: .7rem; color: var(--muted); background: var(--surface); border-radius: 99px; padding: 1px 7px 1px 5px; box-shadow: inset 0 0 0 1px var(--line); white-space: nowrap; }
 .ml-ctx svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
-.ml-foods { list-style: none; margin: 5px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 4px; }
-.ml-foods li { font-size: .82rem; padding: 2px 8px; border-radius: 8px; background: var(--surface); box-shadow: inset 0 0 0 1px var(--line); }
-.ml-none { margin: 5px 0 0; font-size: .78rem; color: var(--muted); }
+.ml-none { margin: 0; font-size: .78rem; color: var(--muted); }
 .ml-meta { margin: 4px 0 0; font-size: .74rem; color: var(--muted); }
 .ml-fuel { margin-top: 6px; display: grid; gap: 4px; }
 .ml-link { display: inline-flex; align-items: center; gap: 6px; font-size: .78rem; font-weight: 600; }
@@ -462,16 +558,14 @@
   .tl-item { grid-template-columns: 24px 74px minmax(0, 1fr); }
   .tl-kind { grid-column: 3; justify-self: start; }
   .tl-axis span:nth-child(even) { display: none; }
-  .ml-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .wk-label { display: none; }
   .wk-chip { min-width: 132px; }
-  .ml-metrics .metric:last-child { grid-column: auto; }
-  .ml-week { gap: 4px; }
-  .ml-week a, .ml-week .is-empty { padding: 6px 0 4px; }
-  .ml-week-buddy { width: 30px; height: 30px; }
-  .ml-slot { grid-template-columns: 60px minmax(0, 1fr); }
-  .ml-photo { grid-column: 2; justify-self: start; }
-  .ml-presetdots { margin-left: 0; }
+  .ml-table, .ml-week-grid { grid-template-columns: 1fr; }
+  .ml-dial { max-width: 340px; margin: 0 auto; width: 100%; }
+  .ml-cast { gap: 3px; }
+  .ml-cast-btn { padding: 6px 0 4px; }
+  .ml-stage { width: 34px; height: 38px; }
+  .ml-stage-buddy { width: 34px; height: 34px; }
 }
 
 /* 움직임 줄이기: 눌러서 여는 대회 장면의 전환 효과도 끈다(장면 자체는 정지 그림) */
