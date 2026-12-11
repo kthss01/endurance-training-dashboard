@@ -5,6 +5,18 @@ import { PUBLIC_SAMPLE } from './preview-data.js';
 const params = new URLSearchParams(location.search);
 const view = params.get('view') || 'login';
 
+// ?still=1: 움직임 줄이기(prefers-reduced-motion: reduce)를 강제해 최종 상태로 그린다(정지 화면·접근성 확인용)
+if (params.get('still') === '1') {
+  const real = window.matchMedia.bind(window);
+  window.matchMedia = q => (/prefers-reduced-motion/.test(q) ? { matches: true, media: q, addEventListener() {}, removeEventListener() {} } : real(q));
+  document.documentElement.classList.add('cmp-reduce');
+  window.FX?.setReducedMotion(true);
+  // dashboard.css의 prefers-reduced-motion 규칙과 같은 효과(실제 미디어 쿼리는 흉내 낼 수 없어 직접 넣음)
+  const still = document.createElement('style');
+  still.textContent = '*, *::before, *::after { transition-duration: 0s !important; transition-delay: 0s !important; animation: none !important; }';
+  document.head.append(still);
+}
+
 const html = await (await fetch('../../pages-public/index.html', { cache: 'no-store' })).text();
 const doc = new DOMParser().parseFromString(html, 'text/html');
 const bar = document.querySelector('.preview-bar');

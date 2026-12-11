@@ -1,47 +1,14 @@
-import { renderLoginScene, renderPublicSummary, renderRaceCard, renderSideRace } from './views.js';
+import { renderLoginScene, renderPublicSummary, renderRaceCard, renderSideRace, stopScenes } from './views.js';
+import { initShell } from './shell.js';
+import { renderReport } from './report.js';
 
 const login = document.querySelector('#login');
 const logout = document.querySelector('#logout');
 const status = document.querySelector('#status');
 const report = document.querySelector('#report');
-const loginScreen = document.querySelector('#login-screen');
-const dashboard = document.querySelector('#dashboard');
 const dashboardStatus = document.querySelector('#dashboard-status');
-const sidebar = document.querySelector('#dashboard-sidebar');
-const menuButton = document.querySelector('#menu-button');
-const scrim = document.querySelector('#scrim');
-const navLinks = [...sidebar.querySelectorAll('.nav-link')];
-
-function setMenu(open) {
-  sidebar.classList.toggle('open', open);
-  scrim.hidden = !open;
-  menuButton.setAttribute('aria-expanded', String(open));
-  menuButton.setAttribute('aria-label', open ? '메뉴 닫기' : '메뉴 열기');
-}
-
-menuButton.addEventListener('click', () => setMenu(!sidebar.classList.contains('open')));
-scrim.addEventListener('click', () => setMenu(false));
-sidebar.addEventListener('keydown', event => {
-  if (event.key === 'Escape') {
-    setMenu(false);
-    menuButton.focus();
-  }
-});
-navLinks.forEach(link => link.addEventListener('click', () => {
-  navLinks.forEach(item => item.classList.toggle('active', item === link));
-  setMenu(false);
-}));
-
-function showDashboard(show, message = '') {
-  loginScreen.hidden = show;
-  dashboard.hidden = !show;
-  dashboardStatus.textContent = message;
-  dashboardStatus.hidden = !message;
-  if (!show) {
-    setMenu(false);
-    navLinks.forEach((link, index) => link.classList.toggle('active', index === 0));
-  }
-}
+const dashboardSub = document.querySelector('#dashboard-sub');
+const { showDashboard, updateNav } = initShell();
 // 공개 요약은 로그인 화면과 대시보드 두 곳에 같은 모양으로 그린다
 const publicSummaries = [...document.querySelectorAll('.public-summary')];
 const publicStatuses = [...document.querySelectorAll('.public-status')];
@@ -108,145 +75,19 @@ function populateFields(data) {
 }
 
 function clearReport() {
+  stopScenes(report);
   report.textContent = '';
   report.hidden = true;
+  dashboardSub.textContent = '';
+  dashboardSub.hidden = true;
 }
 
-function element(tag, text, className) {
-  const node = document.createElement(tag);
-  if (text) node.textContent = text;
-  if (className) node.className = className;
-  return node;
-}
-
-function duration(value) {
-  return value.split(':').reduce((seconds, part) => seconds * 60 + Number(part), 0);
-}
-
-function timeLabel(seconds) {
-  return [Math.floor(seconds / 60), seconds % 60].map((n, i) =>
-    i ? String(n).padStart(2, '0') : n).join(':');
-}
-
-function workoutCharts(days) {
-  const sports = [
-    { label: '러닝', color: 'var(--run, #bc542c)', pattern: /Zwift 러닝 .*? · (\d+:\d+:\d+)/ },
-    { label: '수영', color: 'var(--swim, #237bb3)', pattern: /수영 · [\d,]+m · (\d+:\d+:\d+)/ },
-    { label: '요가', color: 'var(--other, #80609a)', pattern: /요가 · (\d+)분/, unit: 60 },
-  ];
-  const daily = days.map(({ label, lines }) => ({
-    label,
-    values: sports.map(({ pattern, unit }) => lines.reduce((sum, line) => {
-      const value = line.match(pattern)?.[1];
-      return sum + (value ? duration(value) * (unit ?? 1) : 0);
-    }, 0)),
-  }));
-  const totals = sports.map((_, i) => daily.reduce((sum, day) => sum + day.values[i], 0));
-  const total = totals.reduce((sum, value) => sum + value, 0);
-  if (!total) return [];
-
-  const overview = element('article', '', 'card ring-card');
-  overview.id = 'workout-charts';
-  overview.append(element('h3', '종목별 운동 시간'));
-  const layout = element('div', '', 'weekend-ring-layout');
-  const ring = element('div', '', 'weekend-ring');
-  const active = sports.flatMap((sport, i) => totals[i] ? [{ ...sport, seconds: totals[i] }] : []);
-  let start = 0;
-  ring.style.background = `conic-gradient(${active.map(({ color, seconds }) => {
-    const end = start + 100 * seconds / total;
-    const stop = `${color} ${start}% ${end}%`;
-    start = end;
-    return stop;
-  }).join(',')})`;
-  ring.append(element('strong', timeLabel(total)));
-  ring.setAttribute('aria-hidden', 'true');
-  const legend = element('ul', '', 'weekend-legend');
-  for (const { label, color, seconds } of active) {
-    const entry = element('li', `${label} · ${timeLabel(seconds)}`);
-    entry.style.setProperty('--sport-color', color);
-    legend.append(entry);
-  }
-  layout.append(ring, legend);
-  overview.append(layout);
-
-  const chart = element('article', '', 'card');
-  chart.append(element('h3', '날짜별 운동 시간'));
-  const max = Math.max(...daily.map(day => day.values.reduce((sum, value) => sum + value, 0)));
-  for (const { label, values } of daily) {
-    const sum = values.reduce((acc, value) => acc + value, 0);
-    chart.append(element('p', `${label} · ${timeLabel(sum)}`));
-    const bar = element('div', '', 'dbar');
-    const fill = element('div', '', 'lay');
-    fill.style.setProperty('--w', '100%');
-    bar.setAttribute('aria-hidden', 'true');
-    values.forEach((value, i) => {
-      if (!value) return;
-      const segment = element('i');
-      segment.style.width = `${100 * value / max}%`;
-      segment.style.background = sports[i].color;
-      fill.append(segment);
-    });
-    bar.append(fill);
-    chart.append(bar);
-  }
-  chart.append(element('p', '확인 범위는 이번 주말 2일입니다. 이동 시간은 별도이며, 4주 추세는 실제 기록이 쌓이면 비교할 수 있습니다.', 'sub'));
-  return [overview, chart];
-}
-
-function renderReport(body) {
-  const cards = [];
-  const days = [];
-  const meals = element('article', '', 'card report-wide');
-  meals.id = 'meal-records';
-  meals.append(element('h3', '식단 기록'));
-  let card;
-  let day;
-  let list;
-  for (const line of body.trim().split(/\r?\n/)) {
-    const heading = line.startsWith('## ');
-    if (!card || heading) {
-      card = element('article', '', 'card');
-      cards.push(card);
-      const label = line.slice(3);
-      day = /^\d+월 \d+일/.test(label) ? { label, lines: [] } : null;
-      if (day) {
-        if (days.length === 0) card.id = 'daily-records';
-        days.push(day);
-      }
-      else card.classList.add('report-wide');
-      list = null;
-    }
-    if (!line.trim()) continue;
-    if (day && /^• 식사[:：]/.test(line)) {
-      meals.append(element('h4', day.label), element('p', line.replace(/^• 식사[:：]\s*/, '')));
-      continue;
-    }
-    if (line.startsWith('• ')) {
-      if (!list) {
-        list = element('ul', '', day ? 'weekend-timeline' : 'weekend-review-list');
-        card.append(list);
-      }
-      day?.lines.push(line);
-      list.append(element('li', line.slice(2)));
-    } else {
-      list = null;
-      card.append(element(heading ? 'h3' : 'p', heading ? line.slice(3) : line));
-    }
-  }
-  const charts = workoutCharts(days);
-  const review = cards.findIndex(card => card.firstChild?.textContent.startsWith('주말 검토'));
-  if (review >= 0) cards[review].id = 'weekend-review';
-  if (meals.children.length > 1) cards.splice(review < 0 ? cards.length : review, 0, meals);
-  cards.splice(1, 0, ...charts);
-  report.replaceChildren(...cards);
-  cards.forEach(card => card.classList.add('anim'));
-  navLinks.forEach(link => {
-    link.hidden = !document.getElementById(link.hash.slice(1));
-  });
-  report.hidden = false;
-  requestAnimationFrame(() => requestAnimationFrame(() => {
-    cards.forEach(card => card.classList.add('in'));
-  }));
+// 상세 기록 body(문자열)를 섹션 컴포넌트로 그린다. body 구조는 바꾸지 않고 report.js에서 읽어 변환한다.
+function showReport(body) {
+  const { period } = renderReport(report, body);
+  dashboardSub.textContent = period ? `기록 범위 · ${period}` : '';
+  dashboardSub.hidden = !period;
+  updateNav();
 }
 
 async function initialize() {
@@ -342,9 +183,9 @@ async function initialize() {
       showDashboard(true, typeof body === 'string' && body.trim() ? '' : '등록된 상세 기록이 없습니다.');
       document.querySelector('#dashboard-title').focus();
       if (typeof body === 'string' && body.trim()) {
-        renderReport(body);
+        showReport(body);
       } else {
-        navLinks.forEach(link => { link.hidden = !document.getElementById(link.hash.slice(1)); });
+        updateNav();
       }
       try {
         const publicSnapshot = await dbSdk.getDocFromServer(publicRef);

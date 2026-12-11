@@ -5,7 +5,7 @@ const output = new URL('../.pages-output/', import.meta.url);
 // 검토한 화면 파일만 배포한다. 새 파일은 이름을 하나씩 추가한다(합성 데이터 sample-data.js는 넣지 않는다).
 const allowed = [
   'detail.js', 'index.html', 'tokens.css', 'dashboard.css',
-  'app.css', 'views.js',
+  'app.css', 'views.js', 'shell.js', 'report.js',
   'components.js', 'components.css',
   'effects.js', 'effects.css',
   'meal-buddy.js',
