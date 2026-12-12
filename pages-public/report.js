@@ -56,7 +56,11 @@ function measures(text) {
   const mm = /(?<![\d.])([\d,]{3,})\s*m(?![a-z/²])/i.exec(text);
   if (k) km = num(k[1]);
   else if (mm) km = num(mm[1]) / 1000;
-  return { minutes, km };
+  // 실제로 움직인 시간(예: "0:45:02 (기기 경과, 수영 13:48)"): 페이스는 경과가 아니라 이 값으로 계산한다
+  // 괄호 안의 "수영 13:48" 또는 "움직인 시간 9:39"만 읽는다(시각 "수영 07:00" 같은 것과 헷갈리지 않게)
+  const mv = /\([^)]*?수영\s+(\d{1,2}):(\d{2})(?::(\d{2}))?(?!\d)[^)]*\)/.exec(text) || /움직인\s*시간\s+(\d{1,2}):(\d{2})(?::(\d{2}))?(?!\d)/.exec(text);
+  const moving = mv ? (mv[3] != null ? toMin(mv[1], mv[2]) + Number(mv[3]) / 60 : Number(mv[1]) + Number(mv[2]) / 60) : null;
+  return { minutes, km, moving, elapsedOnly: /경과/.test(text) };
 }
 
 // 줄에 적힌 상태 낱말 → 상태 키(components.js STATUS). 낱말이 없으면 실측값 유무로만 판단
@@ -199,7 +203,7 @@ function classify(text) {
   const m = measures(text);
   const measured = m.minutes != null || m.km != null;
   const clock = clockOf(text);
-  const base = { text, ...clock, minutes: m.minutes, km: m.km };
+  const base = { text, ...clock, minutes: m.minutes, km: m.km, moving: m.moving, elapsedOnly: m.elapsedOnly };
   if (isMealLine(text, SPORT_RULES.some(([, re]) => re.test(text)))) return { ...base, kind: 'meal', meals: mealsOf(text) };
   if (RE_WEIGHT.test(text)) {
     const kg = /([\d.]+)\s*kg/i.exec(text);
@@ -256,7 +260,8 @@ const COUNTED = new Set(['done', 'cand-done', 'changed', 'planned', 'unconfirmed
 const DONE = new Set(['done', 'cand-done', 'changed']);
 
 function summarize(model) {
-  const bySport = Object.fromEntries(SPORTS.map(s => [s, { minutes: 0, km: 0, count: 0, kmCount: 0, timed: 0 }]));
+  // pace*: 페이스용 합계(거리와 실제 움직인 시간이 함께 있는 세션만. 기기 경과만 있는 세션은 뺀다)
+  const bySport = Object.fromEntries(SPORTS.map(s => [s, { minutes: 0, km: 0, count: 0, kmCount: 0, timed: 0, paceMin: 0, paceKm: 0, paceCount: 0 }]));
   const perDay = model.days.map(day => {
     const row = { label: dayShort(day), swim: 0, bike: 0, run: 0, other: 0 };
     day.items.forEach(it => {
@@ -264,7 +269,11 @@ function summarize(model) {
       const b = bySport[it.sport];
       b.count += 1;
       if (it.minutes != null) { b.minutes += it.minutes; b.timed += 1; row[it.sport] += it.minutes; }
-      if (it.km != null) { b.km += it.km; b.kmCount += 1; }
+      if (it.km != null) {
+        b.km += it.km; b.kmCount += 1;
+        const t = it.moving ?? (it.elapsedOnly ? null : it.minutes);
+        if (t) { b.paceMin += t; b.paceKm += it.km; b.paceCount += 1; }
+      }
     });
     return row;
   });
@@ -443,9 +452,14 @@ function training(model, st) {
   const cards = SPORTS.filter(s => st.bySport[s].count).map(s => {
     const b = st.bySport[s];
     let pace = '–';
-    if (s === 'run' && b.km && b.timed === b.kmCount && b.minutes) { const sec = b.minutes * 60 / b.km; pace = `${Math.floor(sec / 60)}'${String(Math.round(sec % 60)).padStart(2, '0')}"/km`; }
-    if (s === 'swim' && b.km && b.timed === b.kmCount && b.minutes) { const sec = b.minutes * 60 / (b.km * 10); pace = `${Math.floor(sec / 60)}'${String(Math.round(sec % 60)).padStart(2, '0')}"/100m`; }
-    if (s === 'bike' && b.km && b.timed === b.kmCount && b.minutes) pace = `${(b.km / (b.minutes / 60)).toFixed(1)}km/h`;
+    // 페이스는 실제 움직인 시간 기준(강습처럼 기기 경과만 있으면 빼고, 일부만 있으면 몇 회 기준인지 붙임)
+    const mmss = sec => `${Math.floor(sec / 60)}'${String(Math.round(sec % 60)).padStart(2, '0')}"`;
+    const part = b.paceCount && b.paceCount < b.kmCount ? ` <small>(${b.paceCount}/${b.kmCount}회 기준)</small>` : '';
+    if (b.paceCount && b.paceMin) {
+      if (s === 'run') pace = `${mmss(b.paceMin * 60 / b.paceKm)}/km${part}`;
+      if (s === 'swim') pace = `${mmss(b.paceMin * 60 / (b.paceKm * 10))}/100m${part}`;
+      if (s === 'bike') pace = `${(b.paceKm / (b.paceMin / 60)).toFixed(1)}km/h${part}`;
+    }
     return `<article class="tr-sport sp-row cmp-sp-${s}">
       <div class="tr-body"><div class="tr-top">${badge(s, null, 'lg')}${spButton(s, 'tr-sport-scene', 'tr-name')}</div>
       <dl><div><dt>횟수</dt><dd class="tnum">${b.count}회</dd></div><div><dt>시간</dt><dd class="tnum">${b.timed ? dur(b.minutes) : '미확인'}</dd></div>
@@ -565,8 +579,8 @@ function sceneFor(sport, model, b) {
     return { poolM: pools[0], totalM: Math.round(b.km * 1000) };
   }
   if (sport === 'run') {
-    if (!b.kmCount || b.timed !== b.kmCount || !b.minutes) return null;
-    return { totalKm: b.km, paceSec: b.minutes * 60 / b.km };
+    if (!b.kmCount || b.paceCount !== b.kmCount || !b.paceMin) return null;
+    return { totalKm: b.km, paceSec: b.paceMin * 60 / b.paceKm };
   }
   return null;
 }
