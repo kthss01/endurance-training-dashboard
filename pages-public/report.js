@@ -621,10 +621,39 @@ function stripClock(text) {
   return text.replace(RE_RANGE, '').replace(/^\s*([01]?\d|2[0-3]):[0-5]\d(?!:)\s*/, '').replace(/^\s*·\s*/, '').trim() || text;
 }
 
-/* ④ 일간 타임라인: 시각 축 위에 실제 막대·예정 점선·이동 띠, 시각 없는 기록은 따로 */
-function timeline(model) {
-  if (!model.days.length) return section('daily-records', '', head('DAILY', '일간 타임라인', 'daily-records') + emptyState('날짜(예: 12월 6일)로 시작하는 기록이 들어오면 하루 흐름을 시각 순서로 보여 줍니다.'));
-  const timed = model.days.flatMap(d => d.items.filter(i => i.start != null));
+/* ④ 일간 타임라인: 평일(월–금)과 주말(토·일)을 따로 묶는다. 묶음마다 시각 축을 따로 잡고(주말은 활동 시간대가 달라서),
+ * 주말 묶음 위에는 날마다 완료 운동·기록상 첫/마지막 시각을 카드로 보여 준다(적힌 값만 계산). */
+const isWeekend = d => d.weekday === '토' || d.weekday === '일';
+const SUN_ICO = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4.2" fill="currentColor"/><path d="M12 2.8v2.4M12 18.8v2.4M2.8 12h2.4M18.8 12h2.4M5.5 5.5l1.7 1.7M16.8 16.8l1.7 1.7M5.5 18.5l1.7-1.7M16.8 7.2l1.7-1.7" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>';
+const WEEK_ICO = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15" rx="3" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M3.5 10h17M8 3v4M16 3v4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>';
+const fmtMin = v => { const m = Math.round(v); return m >= 60 ? `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, '0')}m` : `${m}m`; };
+const dayDone = day => day.items.filter(i => i.kind === 'workout' && SPORTS.includes(i.sport) && DONE.has(i.status));
+// 기록상 첫·마지막 시각(자정 넘긴 새벽 기록은 그날 밤으로 본다)
+function daySpan(day) {
+  const t = day.items.filter(i => i.start != null);
+  if (!t.length) return null;
+  const late = m => (m < 4 * 60 ? m + 24 * 60 : m);
+  return { first: Math.min(...t.map(i => i.start)), last: Math.max(...t.map(i => late(i.end != null && i.end > i.start ? i.end : i.start))) };
+}
+function tlGroupStats(days) {
+  const ws = days.flatMap(dayDone);
+  return { n: ws.length, min: ws.reduce((t, w) => t + (w.minutes || 0), 0), moves: days.reduce((t, d) => t + d.items.filter(i => i.kind === 'move').length, 0) };
+}
+function weekendCards(days) {
+  return `<ul class="tl-we-cards">${days.map((d, k) => {
+    const ws = dayDone(d), min = ws.reduce((t, w) => t + (w.minutes || 0), 0);
+    const span = daySpan(d);
+    const sports = [...new Set(ws.map(w => `${w.sport}|${w.sub || ''}`))].map(x => { const [sp, sub] = x.split('|'); return badge(sp, sub || null, 'sm'); }).join('');
+    const pend = d.items.filter(i => i.kind === 'workout' && ['planned', 'unconfirmed', 'unrecorded'].includes(i.status)).length;
+    const rest = !ws.length && d.items.some(i => i.status === 'rest');
+    return `<li class="tl-we-card" style="--k:${k}"><p class="tl-we-day"><b>${esc(d.weekday || '')}</b><span>${d.month}.${d.date}</span></p>
+      <p class="tl-we-sports">${sports || `<span class="tl-we-rest">${rest ? '쉬는 날' : '완료 운동 없음'}</span>`}</p>
+      <p class="tl-we-min">${ws.length ? `<b class="tnum">${fmtMin(min)}</b><small>운동 ${ws.length}건</small>` : pend ? `<small>예정·미확인 ${pend}건</small>` : rest ? '<b class="tl-we-zz" aria-hidden="true">z<sup>z</sup></b><small>휴식</small>' : '<small>–</small>'}</p>
+      ${span ? `<p class="tl-we-span tnum" title="기록에 적힌 첫 시각과 마지막 시각"><span>${hhmm(span.first)}</span><i aria-hidden="true"></i><span>${hhmm(span.last)}</span></p>` : '<p class="tl-we-span is-none">시각 기록 없음</p>'}</li>`;
+  }).join('')}</ul>`;
+}
+function tlRows(days) {
+  const timed = days.flatMap(d => d.items.filter(i => i.start != null));
   let from = 5 * 60, to = 24 * 60;
   timed.forEach(i => { from = Math.min(from, Math.floor(i.start / 60) * 60); if (i.end != null && i.end > i.start) to = Math.max(to, Math.ceil(i.end / 60) * 60); });
   const span = to - from;
@@ -632,7 +661,7 @@ function timeline(model) {
   const ticks = [];
   for (let t = from; t <= to; t += 180) ticks.push(`<span style="left:${pct(t)}%">${hhmm(t)}</span>`);
   const kindLabel = { workout: '운동', meal: '식사', sleep: '수면', move: '이동', event: '도착·출발', weight: '체중', note: '메모' };
-  const rows = model.days.map(day => {
+  const rows = days.map(day => {
     const items = day.items.filter(i => i.kind !== 'note' || i.start != null);
     const marks = items.filter(i => i.start != null).map(i => {
       const cls = i.kind === 'workout' ? `cmp-sp-${i.sport}` : `tl-${i.kind}`;
@@ -658,8 +687,22 @@ function timeline(model) {
       ${mealCount ? `<p class="tl-meal-link">식사 ${mealCount}건은 <a href="#meal-records">식단</a>에서 볼 수 있어요.</p>` : ''}
       ${day.notes.length ? `<p class="tl-notes">${day.notes.map(esc).join('<br>')}</p>` : ''}</article>`;
   }).join('');
+  return `<div class="tl-axis" aria-hidden="true">${ticks.join('')}</div>${rows}`;
+}
+function timeline(model) {
+  if (!model.days.length) return section('daily-records', '', head('DAILY', '일간 타임라인', 'daily-records') + emptyState('날짜(예: 12월 6일)로 시작하는 기록이 들어오면 하루 흐름을 시각 순서로 보여 줍니다.'));
+  const wk = model.days.filter(d => !isWeekend(d)), we = model.days.filter(isWeekend);
+  const statLine = st => `<span class="tl-grp-stat">${st.n ? `운동 <b class="tnum">${st.n}</b>건 · <b class="tnum">${fmtMin(st.min)}</b>` : '완료 운동 없음'}${st.moves ? ` · 이동 <b class="tnum">${st.moves}</b>건` : ''}</span>`;
+  const group = (key, label, range, days, extra = '') => `<div class="tl-group tl-group--${key}" id="tl-${key}">
+    <header class="tl-grp-head"><span class="tl-grp-tag">${key === 'weekend' ? SUN_ICO : WEEK_ICO}${label}<small>${range}</small></span>${statLine(tlGroupStats(days))}</header>
+    ${extra}${tlRows(days)}</div>`;
+  const parts = [];
+  if (wk.length) parts.push(group('weekday', '평일', `월–금 · ${wk.length}일`, wk));
+  if (we.length) parts.push(group('weekend', '주말', `토·일 · ${we.length}일`, we, weekendCards(we)));
+  else parts.push(`<div class="tl-group tl-group--weekend is-waiting" id="tl-weekend"><header class="tl-grp-head"><span class="tl-grp-tag">${SUN_ICO}주말<small>토·일</small></span></header><p class="tl-we-wait">토·일 기록이 들어오면 주말 타임라인을 여기에 따로 모아 보여 줘요.</p></div>`);
+  const jump = `<nav class="tl-jump" aria-label="평일·주말로 이동">${wk.length ? `<a href="#tl-weekday">${WEEK_ICO}평일 ${wk.length}일</a>` : ''}<a href="#tl-weekend" class="is-we">${SUN_ICO}주말 ${we.length ? `${we.length}일` : '대기'}</a></nav>`;
   return section('daily-records', '', `${head('DAILY', '일간 타임라인', 'daily-records', '<div class="legend tl-legend"><span><i class="lg-bar"></i>실제</span><span><i class="lg-plan"></i>예정·미확인</span><span><i class="lg-move"></i>이동</span><span><i class="lg-dot"></i>시각 기록</span></div>')}
-    <div class="tl-axis" aria-hidden="true">${ticks.join('')}</div>${rows}`);
+    ${jump}${parts.join('')}`);
 }
 
 /* ⑤ 식단: 요일 캐릭터(민트밥) 줄 → 하루 식탁 시계판(접시·간식·달 영역·운동 링) + 메뉴판 → 주간 패턴 히트맵·자주 먹은 것 TOP
@@ -923,7 +966,7 @@ function dayPanel(d, i, ms, selected) {
   });
   const untimed = ms.filter(m => !m.missing && m.time == null && m.slot !== '야식');
   const quip = [f.snacks >= 3 ? `간식·야식 ${f.snacks}번 — 볼이 빵빵!` : '', f.night ? '밤 간식은 달 아래에 모았어요' : ''].filter(Boolean).join(' · ');
-  return `<div class="ml-panel${selected ? ' is-in' : ''}" id="meal-day-${i}" role="tabpanel" aria-label="${esc(dayLong(d))} 식탁"${selected ? '' : ' hidden'}>
+  return `<div class="ml-panel${selected ? ' is-in' : ''}${isWeekend(d) ? ' is-we' : ''}" id="meal-day-${i}" role="tabpanel" aria-label="${esc(dayLong(d))} 식탁"${selected ? '' : ' hidden'}>
     <div class="ml-table">
       <figure class="ml-dial">
         ${dialSVG(d, ms)}
@@ -932,10 +975,55 @@ function dayPanel(d, i, ms, selected) {
         ${untimed.length ? `<figcaption class="ml-tray"><span>시각 미확인</span>${untimed.map(m => `<span class="ml-tray-dish" title="${esc(bubbleText(m, d).body)}">${stickerHTML(foodsOfMeal(m)[0] || m.slot)}${esc(m.slot)}</span>`).join('')}</figcaption>` : ''}
       </figure>
       <div class="ml-menu">
-        <header class="ml-menu-head"><b>${esc(dayLong(d))}</b><span>${f.n}끼 · ${rep.n ? `평가 ${rep.n}건 평균 ${RATE_LABEL[rep.state]}(계산값)` : '평가 전'}</span>${quip ? `<em>${esc(quip)}</em>` : ''}</header>
+        <header class="ml-menu-head"><b>${esc(dayLong(d))}${isWeekend(d) ? `<span class="ml-we-tag">${SUN_ICO}주말</span>` : ''}</b><span>${f.n}끼 · ${rep.n ? `평가 ${rep.n}건 평균 ${RATE_LABEL[rep.state]}(계산값)` : '평가 전'}</span>${quip ? `<em>${esc(quip)}</em>` : ''}</header>
         <ol class="ml-menu-list">${rows.join('')}</ol>
       </div>
     </div></div>`;
+}
+
+// 평일 vs 주말: 식사가 적힌 날만 평균한 계산값. 하루 평균 끼니·간식, 식사 시간대(첫 끼~마지막 끼 평균), 아침 기본 비율
+function mealStats(list) {
+  const days = list.filter(x => x.ms.some(m => !m.missing));
+  if (!days.length) return null;
+  const late = m => (m < NIGHT_TO ? m + 24 * 60 : m);
+  const timed = days.map(x => x.ms.filter(m => !m.missing && m.time != null && !m.supply).map(m => late(m.time))).filter(t => t.length);
+  const avg = a => a.reduce((t, v) => t + v, 0) / a.length;
+  return {
+    days: days.length,
+    meals: avg(days.map(x => x.ms.filter(m => !m.missing).length)),
+    snacks: avg(days.map(x => x.ms.filter(m => !m.missing && (m.slot === '간식' || m.slot === '야식')).length)),
+    first: timed.length ? Math.round(avg(timed.map(t => Math.min(...t)))) : null,
+    last: timed.length ? Math.round(avg(timed.map(t => Math.max(...t)))) : null,
+    timedDays: timed.length,
+    preset: days.filter(x => x.ms.some(m => m.slot === '아침' && m.preset)).length,
+  };
+}
+function mealCompare(wkDays, weDays) {
+  const a = mealStats(wkDays), b = mealStats(weDays);
+  if (!a && !b) return '';
+  const one = v => (Math.round(v * 10) / 10).toString();
+  const bar = (key, label, va, vb, max, fmt) => `<li class="ml-cmp-row"><span class="ml-cmp-k">${label}</span>
+    <span class="ml-cmp-bars">${[['wd', va], ['we', vb]].map(([g, v]) => `<span class="ml-cmp-bar is-${g}${v == null ? ' is-none' : ''}"><i style="--p:${v == null ? 0 : Math.min(v / max, 1).toFixed(3)}"></i><b class="tnum">${v == null ? '기록 대기' : fmt(v)}</b></span>`).join('')}</span></li>`;
+  const maxMeals = Math.max(a?.meals || 0, b?.meals || 0, 3), maxSnacks = Math.max(a?.snacks || 0, b?.snacks || 0, 2);
+  // 식사 시간대: 05시~다음 날 02시 축 위에 첫 끼→마지막 끼 평균 막대
+  const F = 5 * 60, T = 26 * 60, pos = m => ((m - F) / (T - F) * 100).toFixed(1);
+  const lane = (g, st, label) => `<div class="ml-cmp-lane is-${g}"><span class="ml-cmp-lab">${label}</span><span class="ml-cmp-track">${st && st.first != null
+    ? `<i class="ml-cmp-span" style="left:${pos(st.first)}%;width:${Math.max(Number(pos(st.last)) - Number(pos(st.first)), 1.5)}%"></i><b class="ml-cmp-t is-a tnum" style="left:${pos(st.first)}%">${hhmm(st.first)}</b><b class="ml-cmp-t is-b tnum" style="left:${pos(st.last)}%">${hhmm(st.last)}</b>`
+    : '<span class="ml-cmp-wait">시각 기록 대기</span>'}</span></div>`;
+  const ticks = [6, 12, 18, 24].map(h => `<span style="left:${pos(h * 60)}%">${String(h % 24).padStart(2, '0')}시</span>`).join('');
+  const pct = st => (st ? `${st.preset}/${st.days}일` : '기록 대기');
+  return `<div class="ml-cmp"><p class="tl-sub">평일 vs 주말</p>
+    <div class="ml-cmp-grid">
+      <div class="ml-cmp-when"><p class="ml-cmp-cap">식사 시간대 <small>시각이 적힌 첫 끼 → 마지막 끼, 평균</small></p>
+        ${lane('wd', a, `${WEEK_ICO}평일`)}${lane('we', b, `${SUN_ICO}주말`)}
+        <div class="ml-cmp-axis" aria-hidden="true">${ticks}</div></div>
+      <ul class="ml-cmp-list">
+        ${bar('meals', '하루 끼니', a?.meals ?? null, b?.meals ?? null, maxMeals, v => `${one(v)}끼`)}
+        ${bar('snacks', '간식·야식', a?.snacks ?? null, b?.snacks ?? null, maxSnacks, v => `${one(v)}번`)}
+        <li class="ml-cmp-row is-preset"><span class="ml-cmp-k">${SWEET_POTATO}${PRESET_NAME}</span><span class="ml-cmp-pair"><span class="is-wd">평일 <b class="tnum">${pct(a)}</b></span><span class="is-we">주말 <b class="tnum">${pct(b)}</b></span></span></li>
+      </ul>
+    </div>
+    <p class="ml-hm-legend ml-cmp-legend"><span><i class="ml-cmp-dot is-wd"></i>평일</span><span><i class="ml-cmp-dot is-we"></i>주말</span><span class="ml-cmp-note">식사가 적힌 날만 평균한 계산값(평일 ${a ? a.days : 0}일 · 주말 ${b ? b.days : 0}일). 시각이 없는 끼니와 보급은 시간대에서 뺐습니다.</span></p></div>`;
 }
 
 // 주간 패턴: 요일 × 끼니 칸. 적힌 끼니 수만큼 진하게, '미기록'이라 적힌 칸은 빗금, 아침 기본은 고구마 스티커
@@ -943,7 +1031,8 @@ function heatmap(perDay) {
   const cols = ['아침', '점심', '저녁', '간식', '야식'];
   if (perDay.some(x => x.ms.some(m => m.slot === '보급'))) cols.push('보급');
   const head = `<span></span>${cols.map(c => `<b>${c}</b>`).join('')}`;
-  const rows = perDay.map(({ d, ms }) => `<b class="ml-hm-day">${esc(dayShort(d))}</b>${cols.map(c => {
+  const firstWe = perDay.findIndex(x => isWeekend(x.d));
+  const rows = perDay.map(({ d, ms }, k) => `${k === firstWe && k > 0 ? `<span class="ml-hm-sep" style="grid-column:1/-1">${SUN_ICO}주말</span>` : ''}<b class="ml-hm-day${isWeekend(d) ? ' is-we' : ''}">${esc(dayShort(d))}</b>${cols.map(c => {
     const list = ms.filter(m => m.slot === c);
     const n = list.filter(m => !m.missing).length;
     const miss = !n && list.some(m => m.missing);
@@ -985,13 +1074,18 @@ function meals(model) {
   const sel = withMeals[withMeals.length - 1].i; // 기본은 기록이 있는 마지막 날
 
   // 요일 캐릭터 줄 = 날짜 고르기
-  const tabs = `<div class="ml-cast" role="tablist" aria-label="요일별 식탁 고르기">${perDay.map(({ d, i, ms }) => {
+  const castBtn = ({ d, i, ms }) => {
     const rep = dayRep(ms);
     const f = dayFacts(ms);
     const tip = `${dayLong(d)} · ${f.n}끼${f.snacks ? ` · 간식·야식 ${f.snacks}` : ''} · ${rep.n ? `평가 평균 ${RATE_LABEL[rep.state]}(계산값)` : RATE_LABEL[rep.state]}`;
     return `<button type="button" role="tab" class="ml-cast-btn" aria-selected="${i === sel}" aria-controls="meal-day-${i}" data-day="${i}" title="${esc(tip)}"${f.n ? '' : ' disabled'}>
       ${buddyStage(ms, rep, { label: tip })}<b>${esc(dayShort(d))}</b><small>${f.n ? `${f.n}끼` : '–'}</small></button>`;
-  }).join('')}</div>`;
+  };
+  const wkDays = perDay.filter(x => !isWeekend(x.d)), weDays = perDay.filter(x => isWeekend(x.d));
+  const castGroup = (key, label, list) => `<div class="ml-cast-grp ml-cast-grp--${key}" role="none" style="flex:${Math.max(list.length, 1.6)} 1 0">
+    <span class="ml-cast-lab" aria-hidden="true">${key === 'weekend' ? SUN_ICO : WEEK_ICO}${label}</span>
+    <div class="ml-cast-row" role="none">${list.length ? list.map(castBtn).join('') : '<span class="ml-cast-wait">토·일 기록 대기</span>'}</div></div>`;
+  const tabs = `<div class="ml-cast" role="tablist" aria-label="요일별 식탁 고르기">${wkDays.length ? castGroup('weekday', '평일', wkDays) : ''}${castGroup('weekend', '주말', weDays)}</div>`;
 
   const facts = `<ul class="ml-facts">
     <li><b class="tnum">${all.length}</b>끼 기록</li><li><b class="tnum">${rated.length}</b>/${all.length} 평가 적힘</li>
@@ -1004,6 +1098,7 @@ function meals(model) {
   return section('meal-records', 'ml-section', `${head('FUEL', '식단', 'meal-records', `<span class="chip">${all.length}끼 · 평가 ${rated.length}</span>`)}
     ${tabs}${facts}
     <div class="ml-panels">${withMeals.map(({ d, i, ms }) => dayPanel(d, i, ms, i === sel)).join('')}</div>
+    ${mealCompare(wkDays, weDays)}
     <div class="ml-week-grid">${heatmap(perDay)}${topBoard(all)}</div>
     <p class="summary">${note} 시계판은 0시가 위이고, 바깥 링은 같은 날 완료 운동(시작·끝 시각이 적힌 것만 호)입니다. 운동 전후 간격은 적힌 시각으로 계산했습니다. 보급 게이지는 시간당 탄수화물이 적혔거나 연결된 운동 시간으로 나눌 수 있을 때만 그립니다.</p>`);
 }
