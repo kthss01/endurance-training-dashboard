@@ -368,9 +368,9 @@
   }
 
   /* ---------- 4-1. 기타: 하위 유형별 변형 ---------- */
-  // d: { subType, sessions:[workout] } — 지상훈련(서킷)·필라테스(리포머)·계단·근력
+  // d: { subType, sessions:[workout] } — 지상훈련(수영 드라이랜드)·필라테스(리포머)·계단·근력(서킷은 그 밖의 기타)
   function renderOtherScene(el, d) {
-    if (d.subType === '지상훈련') return renderCircuitScene(el, d);
+    if (d.subType === '지상훈련') return renderDrylandScene(el, d);
     if (d.subType === '필라테스') return renderReformerScene(el, d);
     if (d.subType === '계단') return renderStairScene(el, d);
     return renderStrengthScene(el, { sets: d.sessions.reduce((t, w) => t + (w.sets || 0), 0) || 1 });
@@ -422,44 +422,223 @@
     };
   }
 
-  // 필라테스: 리포머 캐리지가 스프링을 늘리며 밀려났다 돌아옴, 호흡 원
-  function renderReformerScene(el, d) {
-    const w = d.sessions[0], CYCLE = 2600, footX = 262, footY = 96, carY = 104;
-    const svg = mount(el, 320, 170, `
-      <path d="M8 156H312" class="floor"/>
-      <path d="M36 128V154M276 128V154" class="ref-leg"/>
-      <rect x="28" y="118" width="256" height="10" rx="5" class="ref-rail"/>
-      <path d="M${footX} 118V${footY - 4}" class="ref-post"/><circle cx="${footX}" cy="${footY - 4}" r="4" class="ref-knob"/>
-      <g transform="translate(34 ${carY + 6})"><g class="ref-spring"><path d="M0 0l.08 -4l.12 8l.12 -8l.12 8l.12 -8l.12 8l.12 -8l.12 8l.08 -4" class="spring" vector-effect="non-scaling-stroke"/></g></g>
-      <g class="carriage">
-        <rect x="0" y="${carY}" width="100" height="13" rx="4" class="ref-car"/>
-        <rect x="2" y="${carY - 6}" width="22" height="7" rx="3.5" class="ref-pad"/>
-        <circle cx="16" cy="${carY - 12}" r="9" class="skin"/><path d="M7 ${carY - 12}A9 9 0 0 1 25 ${carY - 12}Q16 ${carY - 18} 7 ${carY - 12}Z" class="hair"/>
-        <path d="M13 ${carY - 9}q3 2 6 0" class="mouth"/>
-        <path d="M26 ${carY - 6}H80" class="torso other-c"/>
-        <path d="M34 ${carY - 8}L48 ${carY - 3}" class="arm"/>
-      </g>
-      <path class="ref-legs leg" d="M0 0"/>
-      <g transform="translate(160 40)"><circle r="18" class="fx breath-ring"/><circle r="18" class="fx breath-ring r2"/><g class="breath"><circle r="18" class="breath-c"/></g></g>
-      <text x="160" y="44" text-anchor="middle" class="cap strong">호흡</text>
-      <text x="16" y="28" class="count other-c-text"><tspan class="n">0</tspan><tspan class="u"> 분</tspan></text>
-      <text x="16" y="44" class="cap">리포머 · 평균 심박 ${w.avgHr || '–'}</text>`);
-    const car = svg.querySelector('.carriage'), spring = svg.querySelector('.ref-spring'), legs = svg.querySelector('.ref-legs');
-    const nEl = svg.querySelector('.n'), baseX = 141, L1 = 32, L2 = 32;
+  /* ---------- 관절 인형(수영 지상훈련·기구 필라테스 공용) ----------
+   * 관절 좌표(j)만 바꿔 여러 동작을 그린다. 팔·다리는 두 마디(IK)로 풀어 자연스럽게 굽힌다. */
+  const lerpPt = (a, b, t) => [lerp(a[0], b[0], t), lerp(a[1], b[1], t)];
+  const P = p => `${p[0].toFixed(1)} ${p[1].toFixed(1)}`;
+  const add = (p, v, k = 1) => [p[0] + v[0] * k, p[1] + v[1] * k];
+  const unit = (a, b) => { const dx = b[0] - a[0], dy = b[1] - a[1], L = Math.hypot(dx, dy) || 1; return [dx / L, dy / L]; };
+  const PICK_UP = (a, b) => (a[1] < b[1] ? a : b), PICK_LEFT = (a, b) => (a[0] < b[0] ? a : b), PICK_RIGHT = (a, b) => (a[0] > b[0] ? a : b);
+  // 뿌리 r에서 끝 t까지 두 마디(L1, L2): 닿지 않으면 끝을 당겨 쭉 편다. pick이 무릎·팔꿈치 방향을 고른다
+  function joint2(r, t, L1, L2, pick) {
+    let dx = t[0] - r[0], dy = t[1] - r[1], D = Math.hypot(dx, dy) || 0.01;
+    const maxD = L1 + L2 - 0.05;
+    if (D > maxD) { t = [r[0] + (dx / D) * maxD, r[1] + (dy / D) * maxD]; dx = t[0] - r[0]; dy = t[1] - r[1]; D = maxD; }
+    const a = Math.atan2(dy, dx), b = Math.acos(clamp((L1 * L1 + D * D - L2 * L2) / (2 * L1 * D), -1, 1));
+    return [pick([r[0] + L1 * Math.cos(a - b), r[1] + L1 * Math.sin(a - b)], [r[0] + L1 * Math.cos(a + b), r[1] + L1 * Math.sin(a + b)]), t];
+  }
+  const mixPose = (a, b, t) => { const o = {}; for (const k in a) o[k] = lerpPt(a[k], b[k], t); return o; };
+  function puppetMarkup(gear, shirt = 'other-c') {
+    const top = gear === 'cap' ? '<path d="M-6.3 0.8A6.3 6.3 0 0 1 6.3 0.8Z" class="gear-swim"/>' : '<path d="M-6 -0.4A6 6 0 0 1 6 -0.4Z" class="hair"/><circle cx="0" cy="-6.6" r="2.6" class="hair"/>';
+    return `<g class="pup"><path class="leg far pl-b"/><path class="arm far pa-b"/><path class="torso ${shirt} pt"/>
+      <path class="leg pl-a"/><path class="arm pa-a"/><g class="ph"><circle r="6" class="skin"/>${top}<circle class="eye pe" r="0.95"/></g></g>`;
+  }
+  // j: { hd, sh, hp, eA, hA, eB, hB, kA, fA, kB, fB } · face: 머리 기준 눈 쪽(-1 왼쪽, +1 오른쪽)
+  function puppet(svg) {
+    const q = s => svg.querySelector(s);
+    const la = q('.pl-a'), lb = q('.pl-b'), aa = q('.pa-a'), ab = q('.pa-b'), tr = q('.pt'), hd = q('.ph'), eye = q('.pe');
+    return (j, face = -1) => {
+      la.setAttribute('d', `M${P(j.hp)}L${P(j.kA)}L${P(j.fA)}`);
+      lb.setAttribute('d', `M${P(j.hp)}L${P(j.kB)}L${P(j.fB)}`);
+      aa.setAttribute('d', `M${P(j.sh)}L${P(j.eA)}L${P(j.hA)}`);
+      ab.setAttribute('d', `M${P(j.sh)}L${P(j.eB)}L${P(j.hB)}`);
+      tr.setAttribute('d', `M${P(j.hp)}L${P(j.sh)}`);
+      const ang = (Math.atan2(j.hd[1] - j.sh[1], j.hd[0] - j.sh[0]) * 180) / Math.PI + 90;
+      hd.setAttribute('transform', `translate(${P(j.hd)}) rotate(${ang.toFixed(1)})`);
+      eye.setAttribute('cx', (face * 2.7).toFixed(1)); eye.setAttribute('cy', '0.9');
+    };
+  }
+  // 동작 순환기: 동작마다 SEG ms, 앞뒤 BL ms는 선 자세(STAND)와 섞어 이어 붙인다
+  // STAND가 없으면 앞 동작의 끝 자세에서 이어 받는다(chain)
+  function moveCycle(moves, SEG, BL, STAND) {
+    return ms => {
+      const k = Math.floor(ms / SEG) % moves.length, t = ms % SEG;
+      if (!STAND) {
+        const prev = ms >= SEG && t < BL ? moves[(k + moves.length - 1) % moves.length](SEG) : null;
+        let j = moves[k](t), w = 1;
+        if (prev) { w = easeInOut(t / BL); j = mixPose(prev, j, w); }
+        return { k, t, j, w };
+      }
+      let j = moves[k](t), w = 1;
+      if (t < BL) { w = easeInOut(t / BL); j = mixPose(STAND, j, w); }
+      else if (t > SEG - BL) { w = easeInOut((SEG - t) / BL); j = mixPose(STAND, j, w); }
+      return { k, t, j, w };
+    };
+  }
+  const daysOf = sessions => sessions.map(w => w.day || (w.date ? dayOfDate(w.date) : '')).filter(Boolean);
+
+  /* ---------- 수영 지상훈련(드라이랜드): 튜빙 풀 → 스트림라인 점프 → 엎드려 발차기 ----------
+   * 배경은 수영장 벽 타일과 배영 깃발(장식). 숫자는 그 주 적힌 시간 합계, 없으면 횟수. */
+  function renderDrylandScene(el, d) {
+    const W = 360, H = 170, FL = 146, SEG = 3200, BL = 420;
+    const MOVES = ['튜빙 풀 · 하이 엘보', '스트림라인 점프', '엎드려 발차기'];
+    const sessions = d.sessions || [];
+    const mins = sessions.reduce((t, w) => t + (w.deviceMin || 0), 0);
+    const total = mins || sessions.length || 0, unitTxt = mins ? '분' : '회';
+    const days = daysOf(sessions), id = uid('dry'), ANCHOR = [74, 100];
+    const flags = Array.from({ length: 14 }, (_, i) => `<path d="M${8 + i * 26} 21l6.5 9l6.5 -9Z" class="dl-flag${i % 2 ? ' b' : ''}"/>`).join('');
+    const svg = mount(el, W, H, `
+      <defs><pattern id="${id}" width="18" height="18" patternUnits="userSpaceOnUse"><path d="M18 0H0V18" class="dl-grout"/></pattern></defs>
+      <rect width="${W}" height="${FL}" class="dl-wall"/><rect width="${W}" height="${FL}" fill="url(#${id})"/>
+      <path d="M0 21H${W}" class="dl-rope"/>${flags}
+      <rect y="${FL}" width="${W}" height="${H - FL}" class="dl-floor"/><path d="M0 ${FL}H${W}" class="floor"/>
+      <rect x="296" y="${FL + 2}" width="${W - 296}" height="${H - FL}" class="dl-water"/>
+      <g class="dl-wave-g"><path d="M290 ${FL + 9}q6 -3 12 0t12 0t12 0t12 0t12 0t12 0" class="dl-wave"/></g>
+      <rect x="66" y="58" width="10" height="${FL - 58}" rx="3" class="dl-post"/><circle cx="${ANCHOR[0]}" cy="${ANCHOR[1]}" r="3.2" class="dl-ring"/>
+      <rect x="112" y="${FL - 5}" width="160" height="5" rx="2.5" class="st-mat"/>
+      <g class="dl-cords"><path class="dl-cord far cb"/><path class="dl-cord ca"/></g>
+      ${puppetMarkup('cap')}
+      <g class="dl-air">${[0, 1, 2].map(i => `<path d="M${172 + i * 6} 0v7" class="dl-lift"/>`).join('')}</g>
+      <g class="dl-drops">${[0, 1, 2, 3].map(i => `<circle r="${1.6 - i * 0.2}" class="dl-drop"/>`).join('')}</g>
+      <rect x="10" y="38" width="122" height="32" rx="9" class="dl-tag"/>
+      <text x="18" y="52" class="cap strong dl-move">${MOVES[0]}</text>
+      <g transform="translate(18 59)">${MOVES.map((_, i) => `<rect x="${i * 14}" y="0" width="10" height="4" rx="2" class="dl-step"/>`).join('')}</g>
+      <text x="${W - 14}" y="54" text-anchor="end" class="count other-c-text"><tspan class="n">0</tspan><tspan class="u"> ${unitTxt}</tspan></text>
+      <text x="${W - 14}" y="68" text-anchor="end" class="cap">${days.length ? `${days.join(' · ')} · 지상훈련` : '수영 지상훈련'}</text>`);
+    const draw = puppet(svg), nEl = svg.querySelector('.n'), moveEl = svg.querySelector('.dl-move');
+    const steps = [...svg.querySelectorAll('.dl-step')], cords = svg.querySelector('.dl-cords');
+    const ca = svg.querySelector('.ca'), cb = svg.querySelector('.cb'), air = svg.querySelector('.dl-air');
+    const drops = [...svg.querySelectorAll('.dl-drop')], dropsG = svg.querySelector('.dl-drops'), wave = svg.querySelector('.dl-wave-g');
+    const legs = (hp, fA, fB, pick) => { const [kA, a] = joint2(hp, fA, 20, 20, pick), [kB, b] = joint2(hp, fB, 20, 20, pick); return { kA, fA: a, kB, fB: b }; };
+    const STAND = { hd: [179, 70], sh: [180, 82], hp: [181, 107], eA: [177, 95], hA: [176, 107], eB: [185, 95], hB: [187, 107], kA: [179, 127], fA: [178, FL], kB: [184, 127], fB: [186, FL] };
+    const bez = (a, c, b, s) => [lerp(lerp(a[0], c[0], s), lerp(c[0], b[0], s), s), lerp(lerp(a[1], c[1], s), lerp(c[1], b[1], s), s)];
+    // ① 튜빙 풀: 상체를 숙이고 기둥에 맨 줄을 번갈아 끌어 당김(캐치 → 밀기)
+    const tubing = t => {
+      const hp = [204, 108], sh = [176, 96], hd = add(sh, unit(hp, sh), 11.5);
+      const s = 0.5 - 0.5 * Math.cos((t / 1350) * Math.PI * 2);
+      const C0 = [148, 101], C1 = [166, 121], C2 = [197, 114];
+      const [eA, hA] = joint2(sh, bez(C0, C1, C2, s), 13.5, 13.5, PICK_UP), [eB, hB] = joint2(sh, bez(C0, C1, C2, 1 - s), 13.5, 13.5, PICK_UP);
+      return { hd, sh, hp, eA, hA, eB, hB, ...legs(hp, [195, FL], [210, FL], PICK_LEFT) };
+    };
+    // ② 스트림라인 점프: 팔을 머리 위로 모아 쭉 편 채 쪼그렸다 뛰어오름
+    let airNow = 0;
+    const jump = t => {
+      const u = (t % 1500) / 1500;
+      let q = 0, a = 0;
+      if (u < 0.4) q = easeInOut(u / 0.4);
+      else if (u < 0.5) q = 1 - easeOut((u - 0.4) / 0.1);
+      else if (u < 0.85) a = 26 * Math.sin((Math.PI * (u - 0.5)) / 0.35);
+      else q = 0.35 * Math.sin((Math.PI * (u - 0.85)) / 0.15);
+      airNow = a;
+      const lean = 0.5 * q, dir = [-Math.sin(lean), -Math.cos(lean)];
+      const hp = [182 + 7 * q, 107 + 17 * q - a], sh = add(hp, dir, 25);
+      return { hd: add(add(sh, dir, 9), [-2.5 * Math.cos(lean), 0]), sh, hp, eA: add(add(sh, dir, 13), [-1.5, 0]), hA: add(sh, dir, 26), eB: add(add(sh, dir, 13), [1.5, 0]), hB: add(add(sh, dir, 26), [1, 0]),
+        ...legs(hp, [178, FL - Math.max(0, a - 1)], [186, FL - Math.max(0, a - 1)], PICK_LEFT) };
+    };
+    // ③ 엎드려 발차기: 매트에 엎드려 팔은 스트림라인, 다리는 작게 빠르게 위아래
+    let kickNow = 0;
+    const flutter = t => {
+      const k = Math.sin((t / 430) * Math.PI * 2); kickNow = k;
+      const sh = [148, 132], hp = [196, 135];
+      return { hd: [137, 128.5], sh, hp, eA: [134, 131], hA: [120, 130], eB: [135, 133], hB: [121, 132.5],
+        kA: [217, 136 - 2.5 * k], fA: [238, 134 - 7 * k], kB: [217, 136 + 2.5 * k], fB: [238, 134 + 7 * k] };
+    };
+    const cycle = moveCycle([tubing, jump, flutter], SEG, BL, STAND);
+    let lastK = -1;
     return {
-      duration: 3000, loop: true, staticMs: CYCLE * 0.5,
+      duration: 1800, loop: true, staticMs: 680,
       frame(p, ms) {
-        nEl.textContent = Math.round((p >= 1 ? 1 : easeOut(p)) * (w.deviceMin || 0));
-        const ext = 0.5 - 0.5 * Math.cos((ms / CYCLE) * Math.PI * 2); // 0 → 1 → 0
-        const cx = baseX - 26 * ext;
-        car.setAttribute('transform', `translate(${cx.toFixed(1)} 0)`);
-        spring.setAttribute('transform', `scale(${(cx - 34).toFixed(1)} 1)`);
-        // 엉덩이 → 무릎 → 발(풋바 고정): 두 관절 다리 길이로 무릎 위치 계산
-        const hx = cx + 80, hy = carY - 6, dx = footX - 3 - hx, dy = footY - hy;
-        const D = Math.min(L1 + L2 - 0.5, Math.hypot(dx, dy)), a = Math.atan2(dy, dx);
-        const b = Math.acos(clamp((L1 * L1 + D * D - L2 * L2) / (2 * L1 * D), -1, 1));
-        const kx = hx + L1 * Math.cos(a - b), ky = hy + L1 * Math.sin(a - b);
-        legs.setAttribute('d', `M${hx.toFixed(1)} ${hy.toFixed(1)}L${kx.toFixed(1)} ${ky.toFixed(1)}L${footX - 3} ${footY}`);
+        nEl.textContent = Math.round((p >= 1 ? 1 : easeOut(p)) * total);
+        airNow = 0; kickNow = 0;
+        const { k, t, j, w } = cycle(ms);
+        draw(j, -1);
+        if (k !== lastK) { moveEl.textContent = MOVES[k]; steps.forEach((s, i) => s.classList.toggle('on', i <= k)); lastK = k; }
+        // 줄은 튜빙 동작에서만: 손이 멀어질수록 가늘어짐
+        cords.style.opacity = k === 0 ? w.toFixed(2) : '0';
+        if (k === 0) [[ca, j.hA], [cb, j.hB]].forEach(([c, h]) => {
+          const L = Math.hypot(h[0] - ANCHOR[0], h[1] - ANCHOR[1]);
+          c.setAttribute('d', `M${P(ANCHOR)}L${P(h)}`);
+          c.style.strokeWidth = clamp(3.4 - (L - 72) / 30, 1.2, 3.4).toFixed(2);
+        });
+        air.style.opacity = k === 1 ? clamp(airNow / 14, 0, 1).toFixed(2) : '0';
+        air.setAttribute('transform', `translate(0 ${(FL + 4 - airNow * 0.55).toFixed(1)})`);
+        // 발차기 물방울: 발끝에서 튀어 오름
+        dropsG.style.opacity = k === 2 ? w.toFixed(2) : '0';
+        if (k === 2) drops.forEach((dr, i) => {
+          const f = ((t / 520 + i / drops.length) % 1);
+          dr.setAttribute('cx', (243 + i * 3 + f * 8).toFixed(1));
+          dr.setAttribute('cy', (128 - Math.sin(f * Math.PI) * 14).toFixed(1));
+          dr.style.opacity = (1 - f).toFixed(2);
+        });
+        wave.setAttribute('transform', `translate(${(-(ms / 90) % 12).toFixed(1)} 0)`);
+      }
+    };
+  }
+
+  /* ---------- 기구 필라테스(리포머): 풋워크 → 브릿지 → 스트랩 암 풀 ----------
+   * 캐리지가 스프링을 늘리며 밀려났다 돌아오고, 위쪽 원은 호흡(장식). 숫자는 적힌 시간 합계, 없으면 횟수. */
+  function renderReformerScene(el, d) {
+    const W = 360, H = 170, carY = 106, footX = 306, footY = 96, SEG = 4800, BL = 600, SPX = 112;
+    const MOVES = ['풋워크', '브릿지', '스트랩 암 풀'];
+    const sessions = d.sessions || [];
+    const mins = sessions.reduce((t, w) => t + (w.deviceMin || 0), 0);
+    const total = mins || sessions.length || 0, unitTxt = mins ? '분' : '회';
+    const days = daysOf(sessions), hr = sessions.find(w => w.avgHr)?.avgHr;
+    const PUL = [44, 66];
+    const svg = mount(el, W, H, `
+      <rect width="${W}" height="${H}" class="rf-room"/>
+      <path d="M0 156H${W}" class="floor"/>
+      <path d="M40 130V155M316 130V155M178 130V155" class="ref-leg"/>
+      <rect x="30" y="120" width="296" height="10" rx="5" class="ref-rail"/>
+      <path d="M${PUL[0]} 120V${PUL[1]}" class="ref-post"/><circle cx="${PUL[0]}" cy="${PUL[1]}" r="4.2" class="ref-pulley"/>
+      <path d="M${footX} 120V${footY - 2}" class="ref-post"/><rect x="${footX - 5}" y="${footY - 8}" width="10" height="8" rx="4" class="ref-knob"/>
+      <rect x="${SPX - 8}" y="110" width="8" height="12" rx="2" class="ref-knob"/><g transform="translate(${SPX} ${carY + 8})"><g class="ref-spring"><path d="M0 0l.08 -4l.12 8l.12 -8l.12 8l.12 -8l.12 8l.12 -8l.12 8l.08 -4" class="spring" vector-effect="non-scaling-stroke"/></g></g>
+      <g class="carriage"><rect x="0" y="${carY}" width="104" height="13" rx="4" class="ref-car"/><rect x="8" y="${carY - 5}" width="20" height="6" rx="3" class="ref-pad"/>
+        <rect x="29" y="${carY - 10}" width="5" height="10" rx="2" class="ref-block"/></g>
+      <g class="rf-straps"><path class="rf-strap far sb"/><path class="rf-strap sa"/></g>
+      ${puppetMarkup('hair')}
+      <g transform="translate(186 40)"><circle r="17" class="fx breath-ring"/><circle r="17" class="fx breath-ring r2"/><g class="breath"><circle r="17" class="breath-c"/></g></g>
+      <text x="186" y="44" text-anchor="middle" class="cap strong">호흡</text>
+      <rect x="10" y="12" width="96" height="32" rx="9" class="dl-tag"/>
+      <text x="18" y="26" class="cap strong rf-move">${MOVES[0]}</text>
+      <g transform="translate(18 33)">${MOVES.map((_, i) => `<rect x="${i * 14}" y="0" width="10" height="4" rx="2" class="dl-step"/>`).join('')}</g>
+      <text x="${W - 14}" y="28" text-anchor="end" class="count other-c-text"><tspan class="n">0</tspan><tspan class="u"> ${unitTxt}</tspan></text>
+      <text x="${W - 14}" y="42" text-anchor="end" class="cap">${days.length ? `${days.join(' · ')} · ` : ''}리포머${hr ? ` · 평균 심박 ${hr}` : ''}</text>`);
+    const draw = puppet(svg), car = svg.querySelector('.carriage'), spring = svg.querySelector('.ref-spring');
+    const nEl = svg.querySelector('.n'), moveEl = svg.querySelector('.rf-move'), steps = [...svg.querySelectorAll('.dl-step')];
+    const straps = svg.querySelector('.rf-straps'), sa = svg.querySelector('.sa'), sb = svg.querySelector('.sb');
+    const base = 197, wave = t => 0.5 - 0.5 * Math.cos((t / 2400) * Math.PI * 2); // 0 → 1 → 0 (한 번 숨 쉬는 동안)
+    let carX = base;
+    // 눕힌 몸: 캐리지 위 어깨(어깨 받침 옆)·엉덩이, 머리는 헤드레스트 위
+    const body = (cx, lift = 0) => { const sh = [cx + 33, carY - 6], hp = [cx + 68, carY - 6 - lift]; return { sh, hp, hd: [cx + 20, carY - 9] }; };
+    const legsTo = (hp, foot, foot2) => { const [kA, fA] = joint2(hp, foot, 28, 28, PICK_UP), [kB, fB] = joint2(hp, foot2 || [foot[0] + 2, foot[1] + 1], 28, 28, PICK_UP); return { kA, fA, kB, fB }; };
+    const armsAlong = sh => ({ eA: [sh[0] + 12, sh[1] + 2], hA: [sh[0] + 24, sh[1] + 3], eB: [sh[0] + 12, sh[1] + 1], hB: [sh[0] + 24, sh[1] + 2] });
+    // ① 풋워크: 발바닥을 풋바에 대고 무릎을 폈다 굽힘 → 캐리지가 머리 쪽으로 밀림
+    const footwork = t => { carX = base - 16 * wave(t); const b = body(carX); return { ...b, ...armsAlong(b.sh), ...legsTo(b.hp, [footX - 3, footY]) }; };
+    // ② 브릿지: 캐리지는 거의 그대로, 엉덩이를 들어 어깨~무릎을 한 줄로
+    const bridge = t => { carX = base - 4 * wave(t); const b = body(carX, 22 * easeInOut(wave(t))); return { ...b, ...armsAlong(b.sh), ...legsTo(b.hp, [footX - 3, footY]) }; };
+    // ③ 스트랩 암 풀: 다리는 테이블톱, 위로 든 팔을 엉덩이 옆까지 끌어내리면 캐리지가 도르래 쪽으로
+    const strap = t => {
+      const e = wave(t); carX = base - 14 * e; const b = body(carX);
+      const ang = lerp(-1.45, -0.05, easeInOut(e)); // 위(-90°) → 몸 옆(0°)
+      const hand = [b.sh[0] + 26 * Math.cos(ang), b.sh[1] + 26 * Math.sin(ang)];
+      const [eA, hA] = joint2(b.sh, hand, 13, 13, PICK_RIGHT);
+      const kA = [b.hp[0] + 4, b.hp[1] - 27];
+      return { ...b, eA, hA, eB: add(eA, [0.5, -1]), hB: add(hA, [1, -1]), kA, fA: [kA[0] + 27, kA[1] + 1], kB: add(kA, [2, 1]), fB: [kA[0] + 29, kA[1] + 2] };
+    };
+    const cycle = moveCycle([footwork, bridge, strap], SEG, BL, null);
+    let lastK = -1;
+    return {
+      duration: 1800, loop: true, staticMs: 1200,
+      frame(p, ms) {
+        nEl.textContent = Math.round((p >= 1 ? 1 : easeOut(p)) * total);
+        const { k, j } = cycle(ms);
+        draw(j, 1);
+        car.setAttribute('transform', `translate(${(carX).toFixed(1)} 0)`);
+        spring.setAttribute('transform', `scale(${Math.max(4, carX - SPX).toFixed(1)} 1)`);
+        if (k !== lastK) { moveEl.textContent = MOVES[k]; steps.forEach((s, i) => s.classList.toggle('on', i <= k)); lastK = k; }
+        straps.style.opacity = k === 2 ? '1' : '0';
+        if (k === 2) { sa.setAttribute('d', `M${P(PUL)}L${P(j.hA)}`); sb.setAttribute('d', `M${P(PUL)}L${P(j.hB)}`); }
       }
     };
   }
@@ -682,7 +861,8 @@
     if (d.sport === 'swim' && d.poolM && d.totalM) return renderSwimScene(el, { poolM: d.poolM, totalM: d.totalM, fins: false, sessions: [] });
     if (d.sport === 'run' && d.km) return renderRunScene(el, { totalKm: d.km, paceSec: d.paceSec || 360 }); // 페이스가 없으면 재생 속도만 기본값
     if (d.sport === 'other') {
-      if (d.sub === '필라테스') return renderReformerScene(el, { sessions: [{ deviceMin: d.minutes || 0 }] });
+      if (d.sub === '지상훈련') return renderDrylandScene(el, { sessions: d.sessions || [] });
+      if (d.sub === '필라테스') return renderReformerScene(el, { sessions: d.sessions || [] });
       if (d.sub === '계단') return renderStairScene(el, { sessions: [{ deviceMin: d.minutes || 0 }] });
       return renderCircuitScene(el, { sessions: d.sessions || [] });
     }
@@ -887,5 +1067,5 @@
     return api;
   }
 
-  global.SportScenes = { renderSwimScene, renderBikeScene, renderRunScene, renderTreadmillScene, renderStrengthScene, renderOtherScene, renderEbikeScene, renderRestScene, renderTriathlonScene, renderRaceScene, renderWeekSportScene, createScenePlayer };
+  global.SportScenes = { renderSwimScene, renderBikeScene, renderRunScene, renderTreadmillScene, renderStrengthScene, renderOtherScene, renderDrylandScene, renderReformerScene, renderEbikeScene, renderRestScene, renderTriathlonScene, renderRaceScene, renderWeekSportScene, createScenePlayer };
 })(window);

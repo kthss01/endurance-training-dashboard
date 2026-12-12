@@ -141,6 +141,30 @@
 .scene .ref-car { fill: color-mix(in srgb, var(--other) 45%, white); }
 .scene .ref-pad { fill: var(--other); }
 .scene .spring { fill: none; stroke: var(--muted); stroke-width: 1.4; }
+.scene .ref-pulley { fill: #fff; stroke: #6E6157; stroke-width: 2.4; }
+.scene .ref-block { fill: color-mix(in srgb, var(--other) 70%, black); }
+.scene .rf-room { fill: color-mix(in srgb, var(--other) 5%, white); }
+.scene .rf-strap { fill: none; stroke: color-mix(in srgb, var(--other) 70%, black); stroke-width: 1.4; stroke-dasharray: 3 2; transition: opacity .3s; }
+
+/* 기타: 수영 지상훈련(드라이랜드) — 수영장 벽 타일·배영 깃발·튜빙 */
+.scene .dl-wall { fill: color-mix(in srgb, var(--swim) 7%, white); }
+.scene .dl-grout { fill: none; stroke: color-mix(in srgb, var(--swim) 16%, white); stroke-width: 1; }
+.scene .dl-rope { stroke: color-mix(in srgb, var(--swim) 45%, white); stroke-width: 1.2; }
+.scene .dl-flag { fill: var(--run); opacity: .75; }
+.scene .dl-flag.b { fill: #fff; stroke: var(--swim); stroke-width: .8; }
+.scene .dl-floor { fill: color-mix(in srgb, var(--swim) 4%, #F3F1EC); }
+.scene .dl-water { fill: color-mix(in srgb, var(--swim) 30%, white); }
+.scene .dl-wave { fill: none; stroke: #fff; stroke-width: 1.4; opacity: .8; }
+.scene .dl-post { fill: #8A9AA6; }
+.scene .dl-ring { fill: #fff; stroke: #5E6E7A; stroke-width: 2; }
+.scene .dl-cords { transition: opacity .2s; }
+.scene .dl-cord { fill: none; stroke: var(--bike); stroke-linecap: round; }
+.scene .dl-lift { stroke: var(--swim); stroke-width: 1.6; stroke-linecap: round; opacity: .6; }
+.scene .dl-drop { fill: var(--swim); }
+.scene .dl-tag { fill: rgba(255, 255, 255, .88); stroke: var(--line); }
+.scene .dl-step { fill: var(--other-soft); }
+.scene .dl-step.on { fill: var(--other); }
+.scene .pup .torso { stroke-width: 7.5; }
 .scene .breath { animation: sc-breath 5.2s ease-in-out infinite; }
 .scene .breath-c { fill: var(--other); opacity: .18; }
 

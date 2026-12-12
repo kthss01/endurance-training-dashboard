@@ -107,7 +107,7 @@
     changed:       { label: '변경',         icon: 'swap',      counted: true,  desc: '종목 색 실선 + 줄무늬, 원래 계획 취소선' },
     planned:       { label: '예정',         icon: 'clock',     counted: true,  desc: '종목 색 점선, 채움 없음' },
     unconfirmed:   { label: '미확인',       icon: 'hourglass', counted: true,  desc: '참석 확인 전. 종목 색 점선 + 모래시계' },
-    missed:        { label: '미실행',       icon: 'x',         counted: true,  desc: '회색 채움 + 빨간 ✕, 계획 취소선' },
+    missed:        { label: '미실행',       icon: 'x',         counted: true,  desc: '연빨강 채움 + 굵은 빨간 띠 + 빨간 ✕, 계획 취소선' },
     unrecorded:    { label: '미기록',       icon: 'q',         counted: true,  desc: '회색 점선 + ? (미실행과 다르게)' },
     'cand-skip':   { label: '선택 안 함',   icon: 'dash',      counted: false, tag: '후보', desc: '흐린 점선, ✕ 없음, 집계 제외' },
     rest:          { label: '휴식',         icon: 'rest',      counted: false, desc: '휴식 색 + 달 (의도한 휴식)' }

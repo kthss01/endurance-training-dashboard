@@ -94,11 +94,11 @@
 .cmp-st-unconfirmed { border-style: dashed; border-color: var(--c); background: var(--surface); }
 .cmp-st-unconfirmed .cmp-chip__ico { background: var(--surface); box-shadow: inset 0 0 0 1.5px var(--c); }
 .cmp-st-unconfirmed .cmp-chip__lbl { color: var(--ck); }
-/* 미실행: 회색 + ✕, 계획 내용 취소선 */
-.cmp-st-missed { background: var(--rest-soft); border-color: var(--rest-soft); color: var(--muted); }
-.cmp-st-missed .cmp-chip__ico { background: var(--surface); color: var(--warn-strong); }
-.cmp-st-missed .cmp-chip__title { text-decoration: line-through; }
-.cmp-st-missed .cmp-chip__lbl { color: var(--warn-strong); }
+/* 미실행: 연빨강 단색 + 굵은 왼쪽 빨간 띠 + 빨간 원 ✕, 계획 내용 취소선(휴식·미기록의 회색과 확실히 다르게) */
+.cmp-st-missed { background: #FDEBE8; border-color: #E25B4B; border-left-width: 5px; color: #8C3428; }
+.cmp-st-missed .cmp-chip__ico { background: #D9443A; color: #fff; }
+.cmp-st-missed .cmp-chip__title { text-decoration: line-through 2px; text-decoration-color: #E25B4B; }
+.cmp-st-missed .cmp-chip__lbl { color: #B4362B; font-weight: 800; }
 /* 미기록: 회색 점선 + ? — 미실행과 반드시 다르게 */
 .cmp-st-unrecorded { border-style: dashed; border-color: var(--unknown); background: var(--surface); color: var(--muted); }
 .cmp-st-unrecorded .cmp-chip__ico { background: var(--surface); color: var(--muted); box-shadow: inset 0 0 0 1.5px var(--unknown); }

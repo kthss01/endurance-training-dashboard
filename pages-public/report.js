@@ -397,10 +397,11 @@ function planActual(model, st) {
     const all = workouts.filter(w => w.sport === s);
     const plan = all.filter(w => COUNTED.has(w.status)).length;
     const done = all.filter(w => DONE.has(w.status)).length;
-    return { s, plan, done, any: all.length };
+    const missed = all.filter(w => w.status === 'missed').length;
+    return { s, plan, done, missed, any: all.length };
   }).filter(x => x.any);
   const sportNums = `<ul class="pa-sports">${bySport.map(x => `<li class="cmp-sp-${x.s}">${badge(x.s)}<span class="pa-sp-name">${LABEL[x.s]}</span>
-      <strong class="tnum">${x.done}${st.hasPlanStates && x.plan ? `<small>/${x.plan}</small>` : ''}</strong><span class="pa-sp-note">${st.hasPlanStates && x.plan ? '실행 / 계획' : '기록'}</span></li>`).join('')}</ul>`;
+      <strong class="tnum">${x.done}${st.hasPlanStates && x.plan ? `<small>/${x.plan}</small>` : ''}</strong><span class="pa-sp-note">${st.hasPlanStates && x.plan ? '실행 / 계획' : '기록'}</span>${x.missed ? `<span class="pa-sp-miss">✕ 미실행 ${x.missed}</span>` : ''}</li>`).join('')}</ul>`;
 
   // 격자: 요일 열(시간순 세션)
   const cell = it => {
@@ -410,7 +411,9 @@ function planActual(model, st) {
     const facts = [it.minutes != null ? dur(it.minutes) : null, it.km != null ? fmtKm(it.km, it.sport) : null].filter(Boolean).join(' · ');
     const ico = C ? C.icon(C.iconKey(it.sport, it.sub)) : '';
     const stLabel = status === 'none' ? '상태 미표기' : PA_LABEL[status] || status;
-    return `<li class="pa-cell st-${status} cmp-sp-${it.sport}" title="${esc(it.text)}">
+    // 미실행은 종목 아이콘 위에 ✕ 도장을 겹쳐, 색을 못 구분해도 모양으로 알아보게 한다
+    const stamp = status === 'missed' ? '<span class="pa-x" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></span>' : '';
+    return `<li class="pa-cell st-${status} cmp-sp-${it.sport}" title="${esc(it.text)}">${stamp}
       <span class="pa-ico" aria-hidden="true">${ico}</span>
       <span class="pa-time tnum${it.start == null ? ' unknown' : ''}">${time}</span>
       <span class="pa-title">${esc(title)}</span>${facts ? `<span class="pa-facts tnum">${facts}</span>` : ''}
@@ -419,8 +422,9 @@ function planActual(model, st) {
   const cols = days.map(d => {
     const when = dayWhen(d);
     const list = d.items.filter(i => i.kind === 'workout').slice().sort((a, b) => (a.start ?? 1e4) - (b.start ?? 1e4));
-    return `<section class="pa-col${when === 0 ? ' is-today' : when > 0 ? ' is-future' : ''}" aria-label="${esc(dayLong(d))}${when === 0 ? ' (오늘)' : when > 0 ? ' (아직 안 온 날)' : ''}">
-      <header class="pa-colhead"><strong>${esc(dayShort(d))}</strong><span class="tnum">${d.month}.${d.date}</span>${when === 0 ? '<em>오늘</em>' : ''}</header>
+    const missedN = list.filter(i => i.status === 'missed').length;
+    return `<section class="pa-col${when === 0 ? ' is-today' : when > 0 ? ' is-future' : ''}${missedN ? ' has-missed' : ''}" aria-label="${esc(dayLong(d))}${when === 0 ? ' (오늘)' : when > 0 ? ' (아직 안 온 날)' : ''}${missedN ? `, 미실행 ${missedN}개` : ''}">
+      <header class="pa-colhead"><strong>${esc(dayShort(d))}</strong><span class="tnum">${d.month}.${d.date}</span>${when === 0 ? '<em>오늘</em>' : ''}${missedN ? `<b class="pa-miss-n" title="미실행 ${missedN}개">✕${missedN}</b>` : ''}</header>
       <ol class="pa-cells">${list.map(cell).join('')}</ol></section>`;
   }).join('');
 
@@ -445,7 +449,8 @@ function training(model, st) {
     return `<article class="tr-sport sp-row cmp-sp-${s}">
       <div class="tr-body"><div class="tr-top">${badge(s, null, 'lg')}${spButton(s, 'tr-sport-scene', 'tr-name')}</div>
       <dl><div><dt>횟수</dt><dd class="tnum">${b.count}회</dd></div><div><dt>시간</dt><dd class="tnum">${b.timed ? dur(b.minutes) : '미확인'}</dd></div>
-      <div><dt>거리</dt><dd class="tnum">${b.kmCount ? fmtKm(b.km, s) : '–'}</dd></div><div><dt>${s === 'bike' ? '평균 속도' : '평균 페이스'}</dt><dd class="tnum">${s === 'other' ? '–' : pace}</dd></div></dl></div></article>`;
+      <div><dt>거리</dt><dd class="tnum">${b.kmCount ? fmtKm(b.km, s) : '–'}</dd></div><div><dt>${s === 'bike' ? '평균 속도' : '평균 페이스'}</dt><dd class="tnum">${s === 'other' ? '–' : pace}</dd></div></dl>
+      ${s === 'other' ? spSubButtons(model, 'tr-sport-scene') : ''}</div></article>`;
   }).join('');
   const top = SPORTS.filter(s => st.bySport[s].minutes).sort((a, b) => st.bySport[b].minutes - st.bySport[a].minutes)[0];
   const legend = SPORTS.map(s => `<span><i style="background:var(--${s})"></i>${LABEL[s]}</span>`).join('');
@@ -459,6 +464,17 @@ function training(model, st) {
     <div class="tr-zone"><span class="eyebrow">INTENSITY</span><p>강도 분포(Z1~Z5)는 존별 시간이 기록되면 표시합니다. <span class="rp-wait">기록 대기</span></p></div>`);
 }
 
+/* 기타 종목의 하위 운동: 각각 따로 장면을 연다(수영 지상훈련 = 드라이랜드, 기구 필라테스 = 리포머) */
+const SUB_NAME = { 지상훈련: '수영 지상훈련', 필라테스: '기구 필라테스', 계단: '천국의 계단', 요가: '요가', 근력: '근력', 스트레칭: '스트레칭' };
+const SUB_SCENE = new Set(['지상훈련', '필라테스', '계단']);
+function spSubButtons(model, panelId) {
+  const n = {};
+  model.days.forEach(d => d.items.forEach(i => { if (i.kind === 'workout' && i.sport === 'other' && i.sub && DONE.has(i.status)) n[i.sub] = (n[i.sub] || 0) + 1; }));
+  const subs = Object.keys(n).filter(k => SUB_SCENE.has(k));
+  if (!subs.length) return '';
+  return `<div class="sp-subs" role="group" aria-label="기타 운동별 장면">${subs.map(k => `<button type="button" class="sp-sub" data-sp-open="other" data-sp-sub="${k}" aria-expanded="false" aria-controls="${panelId}" title="누르면 ${SUB_NAME[k]} 장면을 펼칩니다">${SUB_NAME[k]} <b class="tnum">${n[k]}회</b><span class="sp-tri" aria-hidden="true"></span></button>`).join('')}</div>`;
+}
+
 /* 종목을 누르면 펼치는 장면: 버튼(aria-expanded)과 펼침 칸. 한 화면에서 한 번에 하나만 연다 */
 function spButton(sport, panelId, cls) {
   return `<button type="button" class="sp-open ${cls}" data-sp-open="${sport}" aria-expanded="false" aria-controls="${panelId}" title="누르면 ${LABEL[sport]} 장면을 펼칩니다">${LABEL[sport]}<span class="sp-tri" aria-hidden="true"></span></button>`;
@@ -467,7 +483,8 @@ function spPanel(id) {
   return `<div class="sp-panel" id="${id}" hidden><div class="scene-card sp-scene"><div class="scene" aria-hidden="true"></div></div><p class="sp-cap"></p></div>`;
 }
 // 장면에 넣을 그 주 그 종목의 합계: 완료로 센 세션에 적힌 값만(없으면 회수)
-function sportSceneData(sport, model, st, latest) {
+function sportSceneData(sport, model, st, latest, forceSub = null) {
+  if (forceSub) return subSceneData(forceSub, model, latest);
   const b = st.bySport[sport];
   const done = model.days.flatMap(d => d.items.filter(i => i.kind === 'workout' && i.sport === sport && DONE.has(i.status)).map(i => ({ ...i, day: dayShort(d) })));
   const note = [
@@ -487,13 +504,25 @@ function sportSceneData(sport, model, st, latest) {
     label: `${latest ? '이번 주' : '이 주'} ${LABEL[sport]}`,
     minutes: sub ? done.filter(i => i.sub === sub).reduce((t, i) => t + (i.minutes || 0), 0) : b.minutes,
     poolM: sc.poolM, totalM: sc.totalM, km: b.kmCount ? b.km : null, paceSec: sc.paceSec,
+    sessions: done.filter(i => !sub || i.sub === sub).slice(0, 6).map(i => ({ day: i.day, deviceMin: i.minutes != null ? Math.round(i.minutes) : null })),
+  };
+}
+// 하위 운동 하나(예: 지상훈련)만: 완료로 적힌 것의 횟수·시간
+function subSceneData(sub, model, latest) {
+  const done = model.days.flatMap(d => d.items.filter(i => i.kind === 'workout' && i.sport === 'other' && i.sub === sub && DONE.has(i.status)).map(i => ({ ...i, day: dayShort(d) })));
+  const timed = done.filter(i => i.minutes != null), minutes = timed.reduce((t, i) => t + i.minutes, 0);
+  const note = [`${done.length}회`, timed.length ? `${dur(minutes)}${timed.length < done.length ? ` (시간 적힌 ${timed.length}회)` : ''}` : '시간 미확인'].join(' · ');
+  return {
+    sport: 'other', sub, forced: true, note, minutes,
+    label: `${latest ? '이번 주' : '이 주'} ${SUB_NAME[sub] || sub}`,
     sessions: done.slice(0, 6).map(i => ({ day: i.day, deviceMin: i.minutes != null ? Math.round(i.minutes) : null })),
   };
 }
 function sceneNote(d) {
   if (d.sport === 'swim' && d.poolM) return `레인 길이(${d.poolM}m)와 거리는 기록에 적힌 값, 움직임은 장식입니다.`;
   if (d.sport === 'run' && d.km) return `바퀴 수는 적힌 거리 ÷ 400m${d.paceSec ? ', 달리는 빠르기는 평균 페이스' : ''}. 트랙은 장식입니다.`;
-  if (d.sport === 'other' && d.sub) return `장면: ${d.sub}(이 주 기타 중 가장 많이 한 것). 숫자는 적힌 시간 합계입니다.`;
+  if (d.forced) return `${SUB_NAME[d.sub] || d.sub} 동작(${d.sub === '지상훈련' ? '튜빙 풀·스트림라인 점프·엎드려 발차기' : d.sub === '필라테스' ? '풋워크·브릿지·스트랩 암 풀' : '계단 오르기'})은 장식이고, 숫자는 완료로 적힌 시간 합계(없으면 횟수)입니다.`;
+  if (d.sport === 'other' && d.sub) return `장면: ${SUB_NAME[d.sub] || d.sub}(이 주 기타 중 가장 많이 한 것). 숫자는 적힌 시간 합계, 없으면 횟수입니다.`;
   return '숫자는 이 주에 적힌 합계, 배경과 움직임은 장식입니다.';
 }
 function bindSportScenes(root, model, st, latest) {
@@ -514,7 +543,7 @@ function bindSportScenes(root, model, st, latest) {
     if (was) return;
     const panel = root.querySelector(`#${btn.getAttribute('aria-controls')}`);
     if (!panel) return;
-    const d = sportSceneData(btn.dataset.spOpen, model, st, latest);
+    const d = sportSceneData(btn.dataset.spOpen, model, st, latest, btn.dataset.spSub || null);
     btn.setAttribute('aria-expanded', 'true');
     btn.closest('.sp-row')?.classList.add('is-open');
     panel.hidden = false;
