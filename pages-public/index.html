@@ -9,13 +9,13 @@
   <link rel="stylesheet" href="./effects.css">
   <link rel="stylesheet" href="./scenes.css?v=3">
   <link rel="stylesheet" href="./dashboard.css">
-  <link rel="stylesheet" href="./app.css?v=4">
+  <link rel="stylesheet" href="./app.css?v=5">
   <!-- 공통 부품(전역 Cmp·FX·MealBuddy·SportScenes) — 순서대로 실행된 뒤 모듈이 실행된다 -->
   <script src="./components.js" defer></script>
   <script src="./effects.js" defer></script>
   <script src="./meal-buddy.js" defer></script>
   <script src="./scenes.js?v=3" defer></script>
-  <script type="module" src="./detail.js?v=16"></script>
+  <script type="module" src="./detail.js?v=17"></script>
 </head>
 <body>
   <!-- 메뉴 아이콘 스프라이트 (24×24 선 아이콘, 샘플 대시보드와 같은 모양) -->
@@ -97,7 +97,7 @@
         <div id="public-summary" class="public-summary" hidden></div>
         <details id="sharing" class="sharing" hidden>
           <summary>공개 설정</summary>
-          <p>공개할 항목을 선택하고 요약값을 입력하세요. 선택을 해제한 항목은 저장할 때 공개 데이터에서 제거됩니다.</p>
+          <p class="share-help">공개할 항목만 고르세요. 값은 상세 기록의 완료 운동에서 주간·월간·누적으로 자동 계산됩니다(이동은 빼고, 적힌 시간·거리만 더함). 선택을 해제한 항목은 저장할 때 공개 데이터에서 지워집니다.</p>
           <form id="sharing-form">
             <div id="sharing-fields"></div>
             <button class="btn" type="submit">공개 미리보기</button>

@@ -7,24 +7,46 @@ service cloud.firestore {
         && request.auth.uid == get(/databases/$(database)/documents/access/dashboard).data.ownerUid;
     }
 
+    // 공개 숫자 검사: 횟수는 정수, 거리·시간은 0 이상 숫자
+    function validSessions() {
+      let value = request.resource.data.get('sessions', 0);
+      return value is int && value >= 0 && value <= 10000;
+    }
+    function validNumber(key) {
+      let value = request.resource.data.get(key, 0);
+      return value is number && value >= 0 && value <= 1000000;
+    }
+    function validMetrics() {
+      return validSessions()
+        && validNumber('swimKm') && validNumber('bikeKm')
+        && validNumber('runKm') && validNumber('minutes');
+    }
+
     match /privateDashboard/latest {
       allow get: if isOwner();
     }
 
+    // 누적 공개 요약
     match /publicDashboard/summary {
       allow get: if true;
       allow create, update: if isOwner()
         && request.resource.data.keys().hasOnly(['sessions', 'swimKm', 'bikeKm', 'runKm', 'minutes'])
-        && request.resource.data.get('sessions', 0) is int
-        && request.resource.data.get('sessions', 0) >= 0
-        && request.resource.data.get('sessions', 0) <= 10000
-        && validNumber('swimKm') && validNumber('bikeKm')
-        && validNumber('runKm') && validNumber('minutes');
+        && validMetrics();
+    }
 
-      function validNumber(key) {
-        let value = request.resource.data.get(key, 0);
-        return value is number && value >= 0 && value <= 1000000;
-      }
+    // 주간(w-YYYY-MM-DD, 월요일) · 월간(m-YYYY-MM) 공개 요약. 숫자와 기간 정보만 허용한다.
+    match /publicPeriods/{periodId} {
+      allow get, list: if true;
+      allow create, update: if isOwner()
+        && periodId.matches('^(w-[0-9]{4}-[0-9]{2}-[0-9]{2}|m-[0-9]{4}-[0-9]{2})$')
+        && request.resource.data.keys().hasOnly(['kind', 'start', 'days', 'sessions', 'swimKm', 'bikeKm', 'runKm', 'minutes'])
+        && request.resource.data.kind in ['week', 'month']
+        && request.resource.data.start is string
+        && request.resource.data.start.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && request.resource.data.days is int
+        && request.resource.data.days >= 0 && request.resource.data.days <= 31
+        && validMetrics();
+      allow delete: if isOwner();
     }
   }
 }

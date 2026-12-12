@@ -34,7 +34,14 @@ views.renderSideRace(document.querySelector('#side-race'), today);
 views.renderRaceStrip(document.querySelector('#dash-race'), today);
 document.querySelector('#status').textContent = '미리보기에서는 로그인하지 않습니다.';
 
-const publicData = params.get('public') === 'none' ? {} : PUBLIC_SAMPLE;
+// ?public=none 공개 없음 · total 예전 형태(누적 숫자만) · 그 밖에는 합성 기록(multi)에서 주간·월간·누적을 계산해 보여 준다
+let publicData = PUBLIC_SAMPLE;
+if (params.get('public') === 'none') publicData = {};
+else if (params.get('public') !== 'total') {
+  const { publicPeriods } = await import('../../pages-public/report.js');
+  const { BODIES } = await import('./preview-data.js');
+  publicData = publicPeriods(BODIES.multi);
+}
 const visible = [...document.querySelectorAll('.public-summary')].map(el => views.renderPublicSummary(el, publicData)).some(Boolean);
 document.querySelectorAll('.public-status').forEach(node => { node.hidden = visible; });
 

@@ -168,6 +168,8 @@ function parseMeal(slot, part) {
   const inner = /^[(（](.*)[)）]$/.exec(t);
   if (inner) t = inner[1];
   m.foods = t ? t.split(/\s*(?:[·+&,，]|\s및\s)\s*/).map(tidy).filter(Boolean) : [];
+  // 아침에 고구마와 달걀(계란)을 함께 먹었다고 적힌 경우도 '아침 기본'으로 본다(기록에서 쓰는 표현)
+  if (slot === '아침' && !m.preset && m.foods.some(f => /고구마/.test(f)) && m.foods.some(f => /달걀|계란/.test(f))) m.preset = true;
   m.supply = slot === '보급' || /(?<![가-힣])젤|이온\s*음료|스포츠\s*음료|보급/.test(part);
   m.props = m.supply ? [/젤/.test(part) && 'gel', /음료|물(?![가-힣])|ml/i.test(part) && 'bottle'].filter(Boolean) : [];
   if (m.supply && !m.props.length) m.props = ['bottle'];
@@ -398,7 +400,7 @@ function planActual(model, st) {
   // 요약 ①: 상태 비율 스택 막대(계획으로 센 세션만)
   const groups = PA_GROUPS.map(([key, label, keys]) => ({ key, label, n: counted.filter(w => keys.includes(w.status)).length })).filter(g => g.n);
   const bar = st.hasPlanStates && counted.length
-    ? `<div class="pa-stack" role="img" aria-label="계획 ${counted.length}개: ${groups.map(g => `${g.label} ${g.n}개`).join(', ')}">${groups.map(g => `<i class="pa-seg pa-seg--${g.key}" style="flex:${g.n}"></i>`).join('')}</div>
+    ? `<div class="pa-stack" role="img" aria-label="계획 ${counted.length}개: ${groups.map(g => `${g.label} ${g.n}개`).join(', ')}">${groups.map((g, k) => `<i class="pa-seg pa-seg--${g.key}" style="flex:${g.n};--k:${k}"></i>`).join('')}</div>
        <ul class="pa-legend">${groups.map(g => `<li class="pa-lg--${g.key}"><i></i>${g.label} <b class="tnum">${g.n}</b></li>`).join('')}<li class="pa-lg-total">계획 <b class="tnum">${counted.length}</b>개</li></ul>`
     : '';
   // 요약 ②: 종목별 계획 대비 실행(큰 숫자). 계획 상태가 없으면 기록된 횟수만
@@ -412,7 +414,35 @@ function planActual(model, st) {
   const sportNums = `<ul class="pa-sports">${bySport.map(x => `<li class="cmp-sp-${x.s}">${badge(x.s)}<span class="pa-sp-name">${LABEL[x.s]}</span>
       <strong class="tnum">${x.done}${st.hasPlanStates && x.plan ? `<small>/${x.plan}</small>` : ''}</strong><span class="pa-sp-note">${st.hasPlanStates && x.plan ? '실행 / 계획' : '기록'}</span>${x.missed ? `<span class="pa-sp-miss">✕ 미실행 ${x.missed}</span>` : ''}</li>`).join('')}</ul>`;
 
+  // 히어로 ①: 실행률 게이지(계획 상태가 적힌 주만)
+  const rate = st.hasPlanStates && st.planned ? st.done / st.planned : null;
+  const GR = 50, circ = 2 * Math.PI * GR;
+  const tone = rate == null ? '' : rate >= 0.85 ? 'great' : rate >= 0.6 ? 'ok' : 'low';
+  const gauge = rate == null ? '' : `<div class="pa-gauge pa-gauge--${tone}" role="img" aria-label="계획 ${st.planned}개 중 ${st.done}개 수행, ${Math.round(rate * 100)}%">
+      <svg viewBox="0 0 120 120" aria-hidden="true"><circle class="pa-g-track" cx="60" cy="60" r="${GR}"/>
+        <circle class="pa-g-fill" cx="60" cy="60" r="${GR}" transform="rotate(-90 60 60)" style="--circ:${circ.toFixed(1)};--off:${(circ * (1 - rate)).toFixed(1)}"/></svg>
+      <div class="pa-g-num"><span class="pa-g-pct"><b class="tnum" data-countup="${Math.round(rate * 100)}">${Math.round(rate * 100)}</b><small>%</small></span><span class="pa-g-sub tnum">${st.done}/${st.planned} 수행</span></div></div>`;
+  // 히어로 ②: 요일마다 세션 토큰(완료=종목 색 채움 ✓, 미실행=빨간 ✕, 예정=점선 빈칸, 미확인=?)
+  const TOK = {
+    done: '<path d="M7 12.5l3.2 3.2L17 9"/>', 'cand-done': '<path d="M7 12.5l3.2 3.2L17 9"/>', changed: '<path d="M7 12h10M13 8l4 4-4 4"/>',
+    missed: '<path d="M8 8l8 8M16 8l-8 8"/>', unconfirmed: '<path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .8-1 1.5v.4"/><circle cx="12" cy="16.8" r=".6"/>',
+    unrecorded: '<path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .8-1 1.5v.4"/><circle cx="12" cy="16.8" r=".6"/>',
+  };
+  let seq = 0;
+  const strip = model.days.length ? `<ol class="pa-week" style="--wd:${model.days.length}" aria-label="요일별 세션 상태">${model.days.map(d => {
+    const when = dayWhen(d);
+    const list = d.items.filter(i => i.kind === 'workout' && SPORTS.includes(i.sport)).slice().sort((a, b) => (a.start ?? 1e4) - (b.start ?? 1e4));
+    const toks = list.map(it => {
+      const stt = it.status || 'none';
+      return `<i class="pa-tok st-${stt} cmp-sp-${it.sport}" style="--d:${seq++}" title="${esc(`${chipTitle(it.text)} · ${PA_LABEL[stt] || '상태 미표기'}`)}"><svg viewBox="0 0 24 24" aria-hidden="true">${TOK[stt] || ''}</svg></i>`;
+    }).join('');
+    const doneN = list.filter(i => DONE.has(i.status)).length, missN = list.filter(i => i.status === 'missed').length;
+    return `<li class="pa-wd${when === 0 ? ' is-today' : when > 0 ? ' is-future' : ''}${missN ? ' has-missed' : ''}${list.length && doneN === list.length ? ' all-done' : ''}" aria-label="${esc(dayLong(d))}: ${list.length ? `세션 ${list.length}개, 완료 ${doneN}${missN ? `, 미실행 ${missN}` : ''}` : '운동 없음'}">
+      <span class="pa-wd-name">${esc(dayShort(d))}</span><span class="pa-toks">${toks || '<i class="pa-tok pa-tok--rest" aria-hidden="true"></i>'}</span></li>`;
+  }).join('')}</ol>` : '';
+
   // 격자: 요일 열(시간순 세션)
+  let ci = 0;
   const cell = it => {
     const status = it.status || 'none';
     const title = chipTitle(it.text);
@@ -422,7 +452,7 @@ function planActual(model, st) {
     const stLabel = status === 'none' ? '상태 미표기' : PA_LABEL[status] || status;
     // 미실행은 종목 아이콘 위에 ✕ 도장을 겹쳐, 색을 못 구분해도 모양으로 알아보게 한다
     const stamp = status === 'missed' ? '<span class="pa-x" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></span>' : '';
-    return `<li class="pa-cell st-${status} cmp-sp-${it.sport}" title="${esc(it.text)}">${stamp}
+    return `<li class="pa-cell st-${status} cmp-sp-${it.sport}" style="--i:${ci++}" title="${esc(it.text)}">${stamp}
       <span class="pa-ico" aria-hidden="true">${ico}</span>
       <span class="pa-time tnum${it.start == null ? ' unknown' : ''}">${time}</span>
       <span class="pa-title">${esc(title)}</span>${facts ? `<span class="pa-facts tnum">${facts}</span>` : ''}
@@ -441,7 +471,8 @@ function planActual(model, st) {
     ? `계획 ${st.planned}개 중 <b>${st.done}개</b> 수행${st.unconfirmed.length ? ` · 확인 필요 ${st.unconfirmed.length}개` : ''}. 상태는 기록에 적힌 낱말(예정·미실행·미확인·완료 등)로만 정하고, 선택하지 않은 후보는 계획 수에서 뺍니다.`
     : '이 기록에는 예정·미실행 같은 계획 상태가 적혀 있지 않아, 실측값이 있는 운동만 완료로 표시했습니다.';
   return section('plan-actual', 'pa-section', `${head('PLAN VS ACTUAL', '계획과 실제', 'plan-actual', st.hasPlanStates ? `<span class="chip">${st.done}/${st.planned} 수행</span>` : '')}
-    <div class="pa-summary">${bar ? `<div class="pa-bar">${bar}</div>` : ''}${sportNums}</div>
+    ${gauge || strip ? `<div class="pa-hero${gauge ? '' : ' no-gauge'}">${gauge}<div class="pa-hero-main">${strip}${bar ? `<div class="pa-bar">${bar}</div>` : ''}</div></div>` : ''}
+    <div class="pa-summary">${!(gauge || strip) && bar ? `<div class="pa-bar">${bar}</div>` : ''}${sportNums}</div>
     <div class="pa-board" style="--n:${days.length}">${cols}</div>
     <p class="summary">${note}</p>`);
 }
@@ -1039,24 +1070,133 @@ function recovery(model) {
     </div>`);
 }
 
-/* ⑦ 주말 검토: 관찰(사실) ↔ 해석(민트 말풍선), 다음 주 조정, 확인 필요 */
+/* ⑦-1 이번 주 한눈에: 기록 숫자로만 자동 판정한 칸을 '잘했어요 · 무난해요 · 개선해요' 세 줄로 나눈다.
+ * 판정 기준(고정): 비율 90%↑ 아주 좋음, 75%↑ 좋음, 60%↑ 보통, 40%↑ 아쉬움, 그 아래 나쁨. 적힌 값이 없는 항목은 칸을 만들지 않는다. */
+const toneOf = r => (r >= 0.9 ? 'great' : r >= 0.75 ? 'good' : r >= 0.6 ? 'okay' : r >= 0.4 ? 'meh' : 'bad');
+const LANE = { great: 'good', good: 'good', okay: 'mid', meh: 'bad', bad: 'bad' };
+const WK_ICON = {
+  plan: '<path d="M5 12.5l4 4 10-10"/>',
+  moon: '<path d="M19 14.5A7.5 7.5 0 0 1 9.5 5a7.5 7.5 0 1 0 9.5 9.5Z"/>',
+  scale: '<rect x="4" y="4" width="16" height="16" rx="4"/><path d="M9 9.5a4 4 0 0 1 6 0l-3 3"/>',
+  cookie: '<circle cx="12" cy="12" r="8"/><circle cx="9.5" cy="10" r=".9"/><circle cx="14" cy="11.5" r=".9"/><circle cx="11" cy="15" r=".9"/>',
+  sun: '<circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6l1.4 1.4M17 17l1.4 1.4M5.6 18.4 7 17M17 7l1.4-1.4"/>',
+  ask: '<circle cx="12" cy="12" r="8.5"/><path d="M9.8 9.8a2.3 2.3 0 1 1 3.2 2.1c-.6.3-1 .8-1 1.4v.3"/><circle cx="12" cy="16.6" r=".5"/>',
+};
+const wkIco = k => `<svg class="wk-ico-svg" viewBox="0 0 24 24" aria-hidden="true">${WK_ICON[k]}</svg>`;
+function dots(list) {
+  return `<span class="wk-dots">${list.map((d, i) => `<i class="wk-dot wk-dot--${d.k}" style="--j:${i}" title="${esc(d.t)}">${d.html ?? ''}</i>`).join('')}</span>`;
+}
+function weekTiles(model, st) {
+  const tiles = [];
+  // 계획 실행률
+  if (st.hasPlanStates && st.planned) {
+    const r = st.done / st.planned, C = 2 * Math.PI * 16;
+    tiles.push({ tone: toneOf(r), icon: wkIco('plan'), name: '계획 실행', big: `${st.done}<small>/${st.planned}</small>`,
+      vis: `<svg class="wk-ring" viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="16"/><circle class="on" cx="20" cy="20" r="16" transform="rotate(-90 20 20)" style="--c:${C.toFixed(1)};--o:${(C * (1 - r)).toFixed(1)}"/></svg><span class="wk-pct tnum">${Math.round(r * 100)}%</span>`,
+      say: `계획 ${st.planned}개 중 ${st.done}개` });
+  }
+  // 종목별: 계획이 적힌 종목만(예정·미실행·완료)
+  SPORTS.forEach(sp => {
+    const all = model.days.flatMap(d => d.items.filter(i => i.kind === 'workout' && i.sport === sp));
+    const plan = all.filter(w => COUNTED.has(w.status));
+    if (!st.hasPlanStates || !plan.length) return;
+    const done = plan.filter(w => DONE.has(w.status)).length;
+    const subNames = sp === 'other' ? [...new Set(all.map(w => w.sub).filter(Boolean))].map(k => SUB_NAME[k] || k).slice(0, 2).join('·') : '';
+    tiles.push({ tone: toneOf(done / plan.length), icon: badge(sp), name: `${LABEL[sp]}${subNames ? ` <small>${esc(subNames)}</small>` : ''}`, big: `${done}<small>/${plan.length}</small>`,
+      vis: dots(plan.map(w => ({ k: DONE.has(w.status) ? 'done' : w.status === 'missed' ? 'miss' : w.status === 'planned' ? 'plan' : 'ask', t: `${chipTitle(w.text)} · ${PA_LABEL[w.status] || ''}` }))),
+      say: `${LABEL[sp]} ${done}/${plan.length}`, sport: sp });
+  });
+  // 취침: 자정 전(18~24시)에 잔 밤의 비율
+  const beds = model.days.flatMap(d => d.items.filter(i => i.kind === 'sleep' && i.sleep.bed != null).slice(0, 1).map(i => ({ d, bed: i.sleep.bed })));
+  if (beds.length) {
+    const early = beds.filter(b => b.bed >= 18 * 60);
+    tiles.push({ tone: toneOf(early.length / beds.length), icon: wkIco('moon'), name: '자정 전 취침', big: `${early.length}<small>/${beds.length}밤</small>`,
+      vis: dots(beds.map(b => ({ k: b.bed >= 18 * 60 ? 'moon' : 'late', t: `${dayLong(b.d)} 취침 ${hhmm(b.bed)}` }))), say: `자정 전 취침 ${early.length}/${beds.length}밤` });
+  }
+  // 식사: 아침 기본, 밤 간식 없는 날
+  const mealDays = model.days.map(d => ({ d, ms: dayMeals(d).filter(m => !m.missing) })).filter(x => x.ms.length);
+  if (mealDays.length) {
+    const pre = mealDays.filter(x => x.ms.some(m => m.slot === '아침' && m.preset));
+    tiles.push({ tone: toneOf(pre.length / mealDays.length), icon: wkIco('sun'), name: '아침 기본', big: `${pre.length}<small>/${mealDays.length}일</small>`,
+      vis: dots(mealDays.map(x => { const ok = x.ms.some(m => m.slot === '아침' && m.preset); return { k: ok ? 'sp' : 'empty', t: `${dayLong(x.d)} ${ok ? PRESET_NAME : '아침 기본 없음'}`, html: ok ? SWEET_POTATO : '' }; })),
+      say: `아침 기본 ${pre.length}/${mealDays.length}일` });
+    const night = mealDays.filter(x => x.ms.some(isNightSnack));
+    tiles.push({ tone: toneOf(1 - night.length / mealDays.length), icon: wkIco('cookie'), name: '밤 간식 없는 날', big: `${mealDays.length - night.length}<small>/${mealDays.length}일</small>`,
+      vis: dots(mealDays.map(x => { const n = x.ms.some(isNightSnack); return { k: n ? 'snack' : 'clean', t: `${dayLong(x.d)} ${n ? '밤 간식 있음' : '밤 간식 없음'}` }; })),
+      say: `밤 간식 ${night.length}일` });
+  }
+  // 체중 측정 횟수(주 3회를 기준으로 비율)
+  const ws = model.days.filter(d => d.items.some(i => i.kind === 'weight' && i.kg != null));
+  if (model.days.length >= 3) {
+    tiles.push({ tone: toneOf(Math.min(ws.length / 3, 1)), icon: wkIco('scale'), name: '체중 측정', big: `${ws.length}<small>회</small>`,
+      vis: dots([0, 1, 2].map(k => ({ k: k < ws.length ? 'done' : 'empty', t: k < ws.length ? `${dayLong(ws[k])} 측정` : '측정 없음' }))), say: `체중 측정 ${ws.length}회(주 3회 기준)` });
+  }
+  // 확인 필요(미확인·미기록)
+  const un = st.unconfirmed.length;
+  tiles.push({ tone: un === 0 ? 'great' : un <= 1 ? 'good' : un <= 2 ? 'okay' : un <= 4 ? 'meh' : 'bad', icon: wkIco('ask'), name: '확인 필요', big: `${un}<small>건</small>`,
+    vis: un ? dots(st.unconfirmed.slice(0, 6).map(w => ({ k: 'ask', t: chipTitle(w.text), html: '?' }))) : '<span class="wk-clear">모두 확인됨</span>', say: un ? `확인 필요 ${un}건` : '확인 필요 없음' });
+  return tiles;
+}
+function weekGlance(model, st) {
+  const tiles = weekTiles(model, st);
+  if (tiles.length < 2) return '';
+  const avg = tiles.reduce((t, x) => t + RATE_SCORE[x.tone], 0) / tiles.length;
+  const mood = BY_SCORE[Math.round(avg)];
+  const MB = window.MealBuddy;
+  const lanes = [
+    ['good', '잘했어요', 'great'],
+    ['mid', '무난해요', 'okay'],
+    ['bad', '개선해요', 'meh'],
+  ].map(([key, title, face]) => ({ key, title, face, list: tiles.filter(t => LANE[t.tone] === key) })).filter(l => l.list.length);
+  let k = 0;
+  const tile = t => `<li class="wk-tile wk-tile--${t.tone}${t.sport ? ` cmp-sp-${t.sport}` : ''}" style="--t:${k++}" aria-label="${esc(`${t.say}, ${RATE_LABEL[t.tone]}`)}">
+      <span class="wk-ico">${t.icon}</span><span class="wk-name">${t.name}</span><span class="wk-tone">${RATE_LABEL[t.tone]}</span>
+      <strong class="wk-big tnum">${t.big}</strong><span class="wk-vis">${t.vis}</span></li>`;
+  const counts = lanes.map(l => `<span class="wk-cnt wk-cnt--${l.key}">${l.title} <b class="tnum">${l.list.length}</b></span>`).join('');
+  return `<div class="wk-glance">
+    <div class="wk-hero wk-hero--${mood}">
+      <span class="wk-buddy" aria-hidden="true">${MB ? MB.mealBuddySVG(mood, { label: RATE_LABEL[mood] }) : ''}</span>
+      <div><p class="eyebrow">이번 주 한눈에</p><strong class="wk-mood">${RATE_LABEL[mood]}</strong><div class="wk-cnts">${counts}</div></div>
+    </div>
+    <div class="wk-lanes" style="--lanes:${lanes.length}">${lanes.map(l => `<section class="wk-lane wk-lane--${l.key}" aria-label="${l.title}">
+      <h3><span class="wk-lane-face" aria-hidden="true">${MB ? MB.mealBuddySVG(l.face, { size: 'mini' }) : ''}</span>${l.title}</h3>
+      <ol>${l.list.map(tile).join('')}</ol></section>`).join('')}</div>
+    <p class="wk-rule">기록에 적힌 숫자로만 자동 판정했어요(90%↑ 아주 좋음 · 75%↑ 좋음 · 60%↑ 보통 · 40%↑ 아쉬움). 체중은 주 3회, 취침은 자정 전을 기준으로 봅니다.</p>
+  </div>`;
+}
+// 다음 주 할 일 카드: 문장 속 낱말로 아이콘만 고른다(문장은 그대로)
+function nextIcon(t) {
+  if (/zwift|라이딩|자전거/i.test(t)) return badge('bike');
+  if (/러닝|달리|런/.test(t)) return badge('run');
+  if (/수영|강습/.test(t)) return badge('swim');
+  if (/취침|수면|잠/.test(t)) return `<span class="wk-ico">${wkIco('moon')}</span>`;
+  if (/체중/.test(t)) return `<span class="wk-ico">${wkIco('scale')}</span>`;
+  if (/식사|간식|아침|보급/.test(t)) return `<span class="wk-ico">${wkIco('cookie')}</span>`;
+  return `<span class="wk-ico">${wkIco('plan')}</span>`;
+}
+
+/* ⑦ 주말 검토: 한눈에(자동 판정) → 다음 주 할 일 카드 → 원문 메모(접힘), 확인 필요 */
 function review(model, st) {
   const r = model.review;
   const C = Cmp();
   const pending = st.unconfirmed.length ? `<div class="rv-pending"><p class="tl-sub">확인 필요</p><ul class="pa-list">${st.unconfirmed.map(w => `<li>${C ? C.statusChip(w.status, { sport: w.sport, title: w.text.slice(0, 50) }) : esc(w.text)}</li>`).join('')}</ul></div>` : '';
-  if (!r || (!r.items.length && !r.notes.length)) return section('weekend-review', '', head('WEEKEND REVIEW', '주말 검토', 'weekend-review') + emptyState('"## 주말 검토" 구획에 관찰·해석·다음 주 조정이 적히면 이곳에 정리합니다.') + pending);
+  const glance = weekGlance(model, st);
+  if (!r || (!r.items.length && !r.notes.length)) return section('weekend-review', glance ? 'rv-card' : '', head('WEEKEND REVIEW', '주간 점검', 'weekend-review') + (glance || emptyState('"## 주말 검토" 구획에 관찰·해석·다음 주 조정이 적히면 이곳에 정리합니다.')) + pending);
   const kindOf = t => (/^(해석|판단|원인)\s*[:：]/.test(t) || /해석|때문|원인|으로 보임|것 같/.test(t) ? 'interp'
     : /^(다음\s*주|조정|유지|바꿀|변경할)\s*[:：]?/.test(t) || /다음\s*주|조정|유지할|바꿀/.test(t) ? 'next' : 'obs');
   const groups = { obs: [], interp: [], next: [] };
   r.items.forEach(i => groups[kindOf(i.text)].push(i.text.replace(/^(관찰|해석|판단|원인|다음\s*주|조정)\s*[:：]\s*/, '')));
   const list = (arr, cls) => `<ol class="${cls}">${arr.map(t => `<li>${esc(t)}</li>`).join('')}</ol>`;
-  return section('weekend-review', 'rv-card', `${head('WEEKEND REVIEW', esc(r.label), 'weekend-review')}
-    ${r.notes.length ? `<p class="hl-intro">${r.notes.map(esc).join('<br>')}</p>` : ''}
-    <div class="rv-cols">
+  const nextCards = groups.next.length ? `<div class="wk-next"><h3>다음 주 할 일</h3><ol>${groups.next.map((t, i) => `<li style="--t:${i}">${nextIcon(t)}<span>${esc(t.replace(/^(다음\s*주\s*)?(확인|할\s*일|조정)?\s*[:：]\s*/, ''))}</span></li>`).join('')}</ol></div>` : '';
+  const raw = `<div class="rv-cols">
       <div><h3><span class="rv-k rv-obs">관찰</span>기록된 사실</h3>${groups.obs.length ? list(groups.obs, 'rv-obs-list') : '<p class="rv-none">관찰 항목 없음</p>'}</div>
       <div><h3><span class="rv-k rv-int">해석</span>연결해 본 의미</h3>${groups.interp.length ? list(groups.interp, 'rv-int-list') : '<p class="rv-none">해석 문장이 적혀 있지 않아요. 화면은 해석을 만들지 않습니다.</p>'}</div>
-    </div>
-    ${groups.next.length ? `<div class="rv-next"><h3>다음 주 조정</h3>${list(groups.next, 'rv-next-list')}</div>` : ''}
+    </div>`;
+  // 한눈에 칸이 있으면 원문 메모는 접어 두고, 없으면 예전처럼 펼친다
+  return section('weekend-review', 'rv-card', `${head('WEEKEND REVIEW', esc(r.label), 'weekend-review')}
+    ${glance}
+    ${nextCards}
+    ${glance ? `<details class="wk-raw"><summary>기록 메모 원문 보기 <small>관찰 ${groups.obs.length} · 해석 ${groups.interp.length}</small></summary>${r.notes.length ? `<p class="hl-intro">${r.notes.map(esc).join('<br>')}</p>` : ''}${raw}</details>` : `${r.notes.length ? `<p class="hl-intro">${r.notes.map(esc).join('<br>')}</p>` : ''}${raw}`}
     ${pending}`);
 }
 
@@ -1082,6 +1222,48 @@ export function splitWeeks(body) {
     const period = /[·•]\s*([^()]+?)\s*(?:[(（]|$)/.exec(title)?.[1]?.trim() ?? null;
     return { title, body: text, latest: k === 0, weekNo: no ? Number(no[1]) : null, period, live: /진행\s*중/.test(title) };
   });
+}
+
+/* ── 공개용 집계: 상세 기록 body → 주간·월간·누적 숫자 ──
+ * 완료(수행) 운동만 센다. 이동(전기자전거 출퇴근 등)은 빼고, 적힌 시간·거리만 더한다.
+ * 공개 문서에는 이 숫자만 올라가고 문장·장소·시각은 올라가지 않는다. */
+export const PUBLIC_KEYS = ['sessions', 'swimKm', 'bikeKm', 'runKm', 'minutes'];
+const pad2 = n => String(n).padStart(2, '0');
+const ymd = d => `${d.getUTCFullYear()}-${pad2(d.getUTCMonth() + 1)}-${pad2(d.getUTCDate())}`;
+const round = (v, k) => Math.round(v * 10 ** k) / 10 ** k;
+function emptyTotals() { return { days: 0, sessions: 0, swimKm: 0, bikeKm: 0, runKm: 0, minutes: 0 }; }
+function addDay(t, day) {
+  t.days += 1;
+  day.items.forEach(it => {
+    if (it.kind !== 'workout' || !SPORTS.includes(it.sport) || !DONE.has(it.status)) return;
+    t.sessions += 1;
+    if (it.minutes != null) t.minutes += it.minutes;
+    if (it.km != null && it.sport !== 'other') t[`${it.sport}Km`] += it.km;
+  });
+}
+function pubTotals(t) {
+  return { days: t.days, sessions: t.sessions, swimKm: round(t.swimKm, 3), bikeKm: round(t.bikeKm, 2), runKm: round(t.runKm, 2), minutes: Math.round(t.minutes) };
+}
+export function publicPeriods(body) {
+  const weeks = new Map(), months = new Map(), total = emptyTotals();
+  const fallbackYear = Number(todayKst().slice(0, 4));
+  splitWeeks(body).forEach(w => {
+    const year = Number(/(\d{4})\s*년/.exec(w.title ?? '')?.[1]) || fallbackYear;
+    const model = parseBody(w.body);
+    const firstMonth = model.days[0]?.month;
+    model.days.forEach(day => {
+      // 연말 주(12월 → 1월)는 1월 날짜를 다음 해로 본다
+      const y = firstMonth === 12 && day.month === 1 ? year + 1 : year;
+      const date = new Date(Date.UTC(y, day.month - 1, day.date));
+      const monday = new Date(date); monday.setUTCDate(date.getUTCDate() - ((date.getUTCDay() + 6) % 7));
+      const wid = `w-${ymd(monday)}`, mid = `m-${y}-${pad2(day.month)}`;
+      if (!weeks.has(wid)) weeks.set(wid, { id: wid, kind: 'week', start: ymd(monday), t: emptyTotals() });
+      if (!months.has(mid)) months.set(mid, { id: mid, kind: 'month', start: `${y}-${pad2(day.month)}-01`, t: emptyTotals() });
+      addDay(weeks.get(wid).t, day); addDay(months.get(mid).t, day); addDay(total, day);
+    });
+  });
+  const out = m => [...m.values()].map(p => ({ id: p.id, kind: p.kind, start: p.start, ...pubTotals(p.t) })).sort((a, b) => a.start.localeCompare(b.start));
+  return { weeks: out(weeks), months: out(months), total: pubTotals(total) };
 }
 
 const WEEK_KEY = 'report-week';

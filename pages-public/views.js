@@ -251,18 +251,31 @@ export function renderRaceStrip(el, today = todayKst()) {
   show(0);
 }
 
-/* ── 공개 요약: 종목 아이콘·카드·링 ──
- * 공개 문서 publicDashboard/summary의 값(sessions·swimKm·bikeKm·runKm·minutes)만 쓴다.
+/* ── 공개 요약: 주간·월간·누적 + 종목 링 ──
+ * 공개 문서(publicDashboard/summary = 누적, publicPeriods/* = 주·월)의 숫자 키(sessions·swimKm·bikeKm·runKm·minutes)만 쓴다.
  * 링은 하프 철인 코스 거리(1.9·90·21.1km) 대비 비율이다. 계획값이 아니므로 "목표 달성"처럼 쓰지 않는다. */
 const COURSE = [
   { key: 'swimKm', sport: 'swim', label: '수영', km: 1.9, dec: 2 },
   { key: 'bikeKm', sport: 'bike', label: '자전거', km: 90, dec: 1 },
   { key: 'runKm', sport: 'run', label: '러닝', km: 21.1, dec: 1 },
 ];
+const PUB_KEYS = ['sessions', 'swimKm', 'bikeKm', 'runKm', 'minutes'];
 const has = (data, key) => Number.isFinite(data?.[key]);
+const anyShown = data => PUB_KEYS.some(k => has(data, k));
+const kmSum = data => COURSE.reduce((t, c) => t + (has(data, c.key) ? data[c.key] : 0), 0);
 
-export function publicSummaryHTML(data) {
+// 앞 기간과 비교한 증감(둘 다 공개된 값일 때만)
+function delta(data, prev, key, fmt) {
+  if (!prev || !has(data, key) || !has(prev, key)) return '';
+  const d = data[key] - prev[key];
+  if (Math.abs(d) < 1e-9) return '<small class="pub-delta same">같음</small>';
+  return `<small class="pub-delta ${d > 0 ? 'up' : 'down'}">${d > 0 ? '▲' : '▼'} ${fmt(Math.abs(d))}</small>`;
+}
+const ratioText = r => (r >= 2 ? `×${r.toFixed(1)}` : `${Math.round(r * 100)}<small>%</small>`);
+
+export function publicSummaryHTML(data, opts = {}) {
   const C = Cmp();
+  const { prev = null, prevName = '' } = opts;
   const S = 220, cx = S / 2, W = 18, gap = 6;
   const rings = COURSE.map((c, i) => {
     const r = cx - W / 2 - 2 - i * (W + gap), circ = 2 * Math.PI * r;
@@ -276,40 +289,102 @@ export function publicSummaryHTML(data) {
     ? `<text class="cmp-ring-big" x="${cx}" y="${cx + 6}">–</text><text class="cmp-ring-lbl" x="${cx}" y="${cx + 26}">운동 횟수 비공개</text>`
     : `<text class="cmp-ring-big" x="${cx}" y="${cx + 6}" data-count="${sessions}" data-suffix="회">${sessions}회</text><text class="cmp-ring-lbl" x="${cx}" y="${cx + 26}">운동 횟수</text>`;
   const aria = COURSE.map(c => `${c.label} ${has(data, c.key) ? `${data[c.key]}km, 하프 코스 ${c.km}km의 ${Math.round(data[c.key] / c.km * 100)}%` : '공개 안 함'}`).join(', ');
+  const fmtKm = (v, dec) => (Math.round(v * 10 ** dec) / 10 ** dec).toLocaleString('ko-KR');
   const list = COURSE.map(c => {
     const shown = has(data, c.key);
-    const pct = shown ? Math.round(data[c.key] / c.km * 100) : null;
+    const ratio = shown ? data[c.key] / c.km : 0;
     return `<li class="cmp-sp-${c.sport}">${C ? C.sportBadge(c.sport) : ''}
-      <div><span class="name">${c.label}</span><span class="vals tnum">${shown ? `<b data-countup="${data[c.key]}" data-dec="${c.dec}">${data[c.key]}</b>km` : '공개 안 함'}</span>
-      <div class="mini"><i style="--p:${shown ? Math.min(pct / 100, 1) : 0}"></i></div></div>
-      <span class="pct tnum">${shown ? `${pct}<small>%</small>` : '–'}</span></li>`;
+      <div><span class="name">${c.label}</span><span class="vals tnum">${shown ? `<b data-countup="${data[c.key]}" data-dec="${c.dec}">${fmtKm(data[c.key], c.dec)}</b>km` : '공개 안 함'}${delta(data, prev, c.key, v => `${fmtKm(v, c.dec)}km`)}</span>
+      <div class="mini"><i style="--p:${shown ? Math.min(ratio, 1) : 0}"></i></div></div>
+      <span class="pct tnum">${shown ? ratioText(ratio) : '–'}</span></li>`;
   }).join('');
+  const km = kmSum(data);
   return `
     <div class="ring-wrap pub-wrap">
       <svg class="cmp-rings pub-rings" viewBox="0 0 ${S} ${S}" role="img" aria-label="공개 운동 요약: ${esc(aria)}">${rings}${center}</svg>
       <ul class="ring-list pub-list">${list}</ul>
     </div>
     <div class="metrics pub-metrics">
-      <div class="metric"><span>운동 횟수</span><strong class="tnum">${sessions == null ? '–' : `<b data-countup="${sessions}">${sessions}</b><small class="u">회</small>`}</strong></div>
-      <div class="metric"><span>총 운동 시간</span><strong class="tnum">${has(data, 'minutes') ? `<b data-countup="${data.minutes}" data-fmt="dur">${dur(data.minutes)}</b>` : '–'}</strong></div>
-      <div class="metric"><span>세 종목 거리</span><strong class="tnum">${COURSE.some(c => has(data, c.key)) ? `<b data-countup="${COURSE.reduce((t, c) => t + (has(data, c.key) ? data[c.key] : 0), 0)}" data-dec="1">–</b><small class="u">km</small>` : '–'}</strong></div>
+      <div class="metric"><span>운동 횟수</span><strong class="tnum">${sessions == null ? '–' : `<b data-countup="${sessions}">${sessions}</b><small class="u">회</small>`}</strong>${delta(data, prev, 'sessions', v => `${v}회`)}</div>
+      <div class="metric"><span>총 운동 시간</span><strong class="tnum">${has(data, 'minutes') ? `<b data-countup="${data.minutes}" data-fmt="dur">${dur(data.minutes)}</b>` : '–'}</strong>${delta(data, prev, 'minutes', v => dur(v))}</div>
+      <div class="metric"><span>세 종목 거리</span><strong class="tnum">${COURSE.some(c => has(data, c.key)) ? `<b data-countup="${km}" data-dec="1">${km.toFixed(1)}</b><small class="u">km</small>` : '–'}</strong></div>
     </div>
-    <p class="summary">링은 하프 철인 코스 거리(수영 1.9 · 자전거 90 · 러닝 21.1km) 대비 비율입니다. 공개하지 않은 항목은 비워 둡니다.</p>`;
+    <p class="summary">${prev && prevName ? `▲▼는 ${prevName} 비교한 값입니다. ` : ''}링은 하프 철인 코스 거리(수영 1.9 · 자전거 90 · 러닝 21.1km) 대비 비율이고, 두 배를 넘으면 몇 배인지 적습니다. 공개하지 않은 항목은 비워 둡니다.</p>`;
+}
+
+// 기간 이름: 주는 월요일 날짜, 달은 연·월
+const WK_FMT = start => { const [, m, d] = start.split('-').map(Number); return { short: `${m}.${d}`, long: `${m}월 ${d}일 주` }; };
+const MO_FMT = start => { const [y, m] = start.split('-').map(Number); return { short: `${m}월`, long: `${y}년 ${m}월` }; };
+const TABS = [
+  { key: 'weeks', label: '주간', name: WK_FMT, prevName: '지난주와' },
+  { key: 'months', label: '월간', name: MO_FMT, prevName: '지난달과' },
+  { key: 'total', label: '누적' },
+];
+// 막대 높이에 쓸 값: 총 시간 → 횟수 → 세 종목 거리 순으로 공개된 것
+function barMetric(list) {
+  if (list.some(p => has(p, 'minutes'))) return { get: p => p.minutes ?? 0, fmt: v => dur(v), name: '운동 시간' };
+  if (list.some(p => has(p, 'sessions'))) return { get: p => p.sessions ?? 0, fmt: v => `${v}회`, name: '운동 횟수' };
+  return { get: kmSum, fmt: v => `${v.toFixed(1)}km`, name: '세 종목 거리' };
+}
+
+function boardHTML(pub, tab, idx) {
+  const tabs = TABS.filter(t => t.key === 'total' ? anyShown(pub.total) : pub[t.key]?.length);
+  const head = tabs.length > 1 ? `<div class="pub-tabs" role="tablist" aria-label="공개 요약 기간">${tabs.map(t => `<button type="button" role="tab" class="pub-tab" data-tab="${t.key}" aria-selected="${t.key === tab}">${t.label}</button>`).join('')}</div>` : '';
+  if (tab === 'total') {
+    const first = pub.weeks?.[0]?.start;
+    const since = first ? `${first.replace(/-/g, '. ')}부터 공개된 기록 전체` : '공개된 기록 전체';
+    return `${head}<div class="pub-cap"><b>누적</b><span>${since}</span></div>${publicSummaryHTML(pub.total)}`;
+  }
+  const T = TABS.find(t => t.key === tab);
+  const list = pub[tab].slice(-8);
+  const i = Math.min(Math.max(idx ?? list.length - 1, 0), list.length - 1);
+  const m = barMetric(list);
+  const max = Math.max(...list.map(m.get), 1);
+  const bars = list.map((p, k) => {
+    const v = m.get(p), n = T.name(p.start);
+    return `<button type="button" class="pub-bar${k === i ? ' on' : ''}" data-i="${k}" aria-pressed="${k === i}" aria-label="${n.long} ${m.name} ${m.fmt(v)}" style="--h:${(v / max).toFixed(3)};--k:${k}">
+      <span class="pub-bar-v tnum">${m.fmt(v)}</span><span class="pub-bar-col"><i></i></span><span class="pub-bar-x">${n.short}</span></button>`;
+  }).join('');
+  const cur = list[i], prev = list[i - 1] ?? pub[tab][pub[tab].length - list.length + i - 1] ?? null;
+  const nm = T.name(cur.start);
+  const live = i === list.length - 1 ? '<span class="chip chip-soft">진행 중일 수 있음</span>' : '';
+  return `${head}
+    <div class="pub-trend" role="group" aria-label="${T.label} ${m.name} 막대">${bars}</div>
+    <div class="pub-cap"><b>${nm.long}</b><span>${cur.days ? `기록된 ${cur.days}일` : ''}</span>${live}</div>
+    ${publicSummaryHTML(cur, { prev, prevName: T.prevName })}`;
+}
+
+// pub: { total, weeks, months } — 예전 형태(숫자 키만 있는 객체)도 누적으로 받는다
+export function normalizePublic(data) {
+  if (data && (data.total || data.weeks || data.months)) return { total: data.total ?? {}, weeks: data.weeks ?? [], months: data.months ?? [] };
+  return { total: data ?? {}, weeks: [], months: [] };
 }
 
 export function renderPublicSummary(el, data) {
-  const shown = ['sessions', 'minutes', ...COURSE.map(c => c.key)].some(k => has(data, k));
-  if (!shown) {
+  const pub = normalizePublic(data);
+  pub.weeks = pub.weeks.filter(anyShown);
+  pub.months = pub.months.filter(anyShown);
+  if (!anyShown(pub.total) && !pub.weeks.length && !pub.months.length) {
     el.innerHTML = '';
     el.hidden = true;
     return false;
   }
   el.hidden = false;
-  el.innerHTML = publicSummaryHTML(data);
-  el.classList.add('anim');
-  const C = Cmp();
-  if (C) C.reveal(el);
-  countIn(el);
-  requestAnimationFrame(() => requestAnimationFrame(() => el.classList.add('in')));
+  const state = { tab: el.dataset.tab, idx: null };
+  if (!state.tab || (state.tab !== 'total' && !pub[state.tab]?.length)) state.tab = pub.weeks.length ? 'weeks' : pub.months.length ? 'months' : 'total';
+  const draw = focusSel => {
+    el.dataset.tab = state.tab;
+    el.classList.remove('in');
+    el.innerHTML = boardHTML(pub, state.tab, state.idx);
+    el.classList.add('anim');
+    const C = Cmp();
+    if (C) C.reveal(el);
+    countIn(el);
+    requestAnimationFrame(() => requestAnimationFrame(() => el.classList.add('in')));
+    el.querySelectorAll('.pub-tab').forEach(b => b.addEventListener('click', () => { state.tab = b.dataset.tab; state.idx = null; draw(`.pub-tab[data-tab="${state.tab}"]`); }));
+    el.querySelectorAll('.pub-bar').forEach(b => b.addEventListener('click', () => { state.idx = Number(b.dataset.i); draw(`.pub-bar[data-i="${state.idx}"]`); }));
+    if (focusSel) el.querySelector(focusSel)?.focus({ preventScroll: true });
+  };
+  draw();
   return true;
 }

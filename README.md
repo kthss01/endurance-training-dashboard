@@ -33,6 +33,15 @@ npx serve .pages-output
 4. 배포 화면에서 소유자 Google 계정으로 로그인한 뒤 Firebase Authentication에서 해당 계정의 UID를 확인합니다. Firestore 콘솔에서 `access/dashboard` 문서의 문자열 `ownerUid`에 그 UID를 입력합니다.
 5. `privateDashboard/latest` 문서의 문자열 `body`에 테스트 문구를 넣고 소유자만 볼 수 있는지 확인합니다. 로그아웃 상태 및 다른 Google 계정에서 조회가 거부되는지 확인한 후 실제 상세 기록을 입력합니다.
 
+### 공개 운동 요약
+
+로그인 후 "공개 설정"에서 공개할 항목(운동 횟수, 수영·자전거·러닝 거리, 총 운동 시간)만 고르면 값은 상세 기록의 완료 운동에서 자동으로 계산됩니다. 이동은 빼고, 적힌 시간과 거리만 더합니다. 저장하면 두 곳에 숫자만 올라갑니다.
+
+- `publicDashboard/summary`: 누적 합계. 공개된 주간 값을 모두 더한 값입니다.
+- `publicPeriods/{id}`: 주간(`w-월요일날짜`)과 월간(`m-연-월`) 값입니다. 기록에서 빠진 예전 기간도 그대로 남깁니다. 이미 공개된 기간이 더 많은 날을 담고 있으면 덮어쓰지 않습니다.
+
+로그인 전 화면에서는 주간·월간·누적 탭과 기간별 막대로 이 값을 보여 줍니다. 주간·월간 공개를 쓰려면 `publicPeriods` 규칙이 들어간 [firestore.rules](firestore.rules)를 다시 게시해야 합니다.
+
 상세 기록은 콘솔에서 관리하며 외부 기록 원본과 자동 동기화하지 않습니다. 과거 공개 파일은 현재 배포에서 제외해도 Git 이력, 외부 포크나 캐시에 남을 수 있습니다.
 
 앞으로의 기록 저장 위치, 고정 스키마, 자연어 입력·정정 및 주말 점검 방식은 [docs/OPERATIONS.md](docs/OPERATIONS.md)를 기준으로 관리합니다. 대시보드 관점의 간단한 흐름은 [docs/WORKFLOW.md](docs/WORKFLOW.md)를 참고하세요.
