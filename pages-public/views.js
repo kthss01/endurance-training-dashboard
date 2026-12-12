@@ -370,10 +370,10 @@ export function renderPublicSummary(el, data) {
     return false;
   }
   el.hidden = false;
+  // 사용자가 고른 탭만 기억한다(데이터가 나눠 도착해도 기본은 주간 → 월간 → 누적 순)
   const state = { tab: el.dataset.tab, idx: null };
   if (!state.tab || (state.tab !== 'total' && !pub[state.tab]?.length)) state.tab = pub.weeks.length ? 'weeks' : pub.months.length ? 'months' : 'total';
   const draw = focusSel => {
-    el.dataset.tab = state.tab;
     el.classList.remove('in');
     el.innerHTML = boardHTML(pub, state.tab, state.idx);
     el.classList.add('anim');
@@ -381,7 +381,7 @@ export function renderPublicSummary(el, data) {
     if (C) C.reveal(el);
     countIn(el);
     requestAnimationFrame(() => requestAnimationFrame(() => el.classList.add('in')));
-    el.querySelectorAll('.pub-tab').forEach(b => b.addEventListener('click', () => { state.tab = b.dataset.tab; state.idx = null; draw(`.pub-tab[data-tab="${state.tab}"]`); }));
+    el.querySelectorAll('.pub-tab').forEach(b => b.addEventListener('click', () => { state.tab = b.dataset.tab; el.dataset.tab = state.tab; state.idx = null; draw(`.pub-tab[data-tab="${state.tab}"]`); }));
     el.querySelectorAll('.pub-bar').forEach(b => b.addEventListener('click', () => { state.idx = Number(b.dataset.i); draw(`.pub-bar[data-i="${state.idx}"]`); }));
     if (focusSel) el.querySelector(focusSel)?.focus({ preventScroll: true });
   };
