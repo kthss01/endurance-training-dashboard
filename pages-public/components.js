@@ -107,7 +107,7 @@
     changed:       { label: '변경',         icon: 'swap',      counted: true,  desc: '종목 색 실선 + 줄무늬, 원래 계획 취소선' },
     planned:       { label: '예정',         icon: 'clock',     counted: true,  desc: '종목 색 점선, 채움 없음' },
     unconfirmed:   { label: '미확인',       icon: 'hourglass', counted: true,  desc: '참석 확인 전. 종목 색 점선 + 모래시계' },
-    missed:        { label: '미실행',       icon: 'x',         counted: true,  desc: '연빨강 채움 + 굵은 빨간 띠 + 빨간 ✕, 계획 취소선' },
+    missed:        { label: '미실시',       icon: 'x',         counted: true,  desc: '연빨강 채움 + 굵은 빨간 띠 + 빨간 ✕, 계획 취소선' },
     unrecorded:    { label: '미기록',       icon: 'q',         counted: true,  desc: '회색 점선 + ? (미실행과 다르게)' },
     'cand-skip':   { label: '선택 안 함',   icon: 'dash',      counted: false, tag: '후보', desc: '흐린 점선, ✕ 없음, 집계 제외' },
     rest:          { label: '휴식',         icon: 'rest',      counted: false, desc: '휴식 색 + 달 (의도한 휴식)' }
@@ -212,7 +212,7 @@
     const yMax = Math.ceil(top / 180) * 180 || 180;
     const ih = H - m.t - m.b, band = (W - m.l - m.r) / weeks.length, bw = Math.min(28, band * 0.56);
     const y = (v) => m.t + ih - v / yMax * ih;
-    let g = '';
+    let g = '', targets = '';
     for (let v = 0; v <= yMax; v += yMax / 3) g += `<line class="ax" x1="${m.l}" x2="${W - m.r}" y1="${y(v)}" y2="${y(v)}" ${v ? 'stroke-dasharray="2 4"' : ''}/><text class="yl" x="${m.l - 6}" y="${y(v) + 3.5}" text-anchor="end">${Math.round(v / 60)}h</text>`;
     weeks.forEach((w, i) => {
       const cx = m.l + band * (i + 0.5), x = cx - bw / 2;
@@ -225,11 +225,17 @@
         segs += `<rect x="${x.toFixed(1)}" y="${y1.toFixed(1)}" width="${bw.toFixed(1)}" height="${Math.max(0, h - (isTop ? 0 : 1.5)).toFixed(1)}" rx="${isTop ? 4 : 1}" fill="var(--${k})"><title>${SPORT_LABEL[k]} ${dur(v)}</title></rect>`;
       });
       g += `<g class="seg" ${anim('transform', 'scaleY(0)', 'scaleY(1)')}>${segs}</g>`;
+      // 시간이 없는 완료 건은 높이 대신 체크로 표시한다. 누적 시간과 눈금에는 영향을 주지 않는다.
+      if (sports.includes(w.untimed)) {
+        const cy = Math.max(m.t, y(acc) - 11);
+        g += `<g transform="translate(${cx} ${cy})" aria-hidden="true"><circle r="7" fill="var(--${w.untimed})" stroke="var(--surface)" stroke-width="1.5"/><path d="M-3 0l2 2.5L3.5-2.5" fill="none" stroke="white" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></g>`;
+      }
+      if (w.detail) targets += `<rect class="tr-hit" data-index="${i}" x="${m.l + band * i}" width="${band}" y="0" height="${H}" rx="5" fill="transparent" tabindex="0" role="button" aria-label="${esc(w.detail)}"/>`;
       if (w.plan) g += `<line class="planline" x1="${cx - band * 0.42}" x2="${cx + band * 0.42}" y1="${y(w.plan)}" y2="${y(w.plan)}"><title>계획 ${dur(w.plan)}</title></line>`;
       g += `<text class="xl" x="${cx}" y="${H - 6}" text-anchor="middle"${w.current ? ' style="font-weight:700;fill:var(--ink)"' : ''}>${esc(w.label)}</text>`;
     });
     const aria = weeks.map((w) => `${w.label} ${dur(tot(w))}${w.plan ? `(계획 ${dur(w.plan)})` : ''}`).join(', ');
-    el.innerHTML = `<svg class="cmp-stack" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(opts.label || '주간 종목별 훈련 시간')}: ${esc(aria)}">${g}</svg>`;
+    el.innerHTML = `<svg class="cmp-stack" viewBox="0 0 ${W} ${H}" role="${targets ? 'group' : 'img'}" aria-label="${esc(opts.label || '주간 종목별 훈련 시간')}${targets ? '' : ': ' + esc(aria)}">${g}${targets}</svg>`;
     if (opts.animate !== false) reveal(el);
     return el;
   }

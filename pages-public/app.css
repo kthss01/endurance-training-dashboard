@@ -378,7 +378,19 @@
 .pa-list .cmp-chip__orig { font-variant-numeric: tabular-nums; }
 
 /* ③ 훈련 분석 */
-.tr-stack { max-width: 560px; }
+.tr-stack { max-width: 560px; position: relative; }
+.tr-hit { cursor: pointer; outline: none; }
+.tr-hit.is-active { fill: var(--mint); fill-opacity: .09; }
+.tr-hit:focus-visible { stroke: var(--mint-strong); stroke-width: 1.2; }
+.tr-help { margin: 6px 0 0; color: var(--muted); font-size: .81rem; line-height: 1.6; }
+.tr-help b { display: inline-block; color: var(--ink); }
+.tr-tip { position: absolute; z-index: 3; top: 3%; width: min(286px, 100%); padding: 10px 12px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); box-shadow: 0 5px 20px #0f3d3324; font-size: .8rem; pointer-events: none; box-sizing: border-box; }
+.tr-tip strong, .tr-tip div { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.tr-tip strong { color: var(--mint-strong); }
+.tr-tip div { margin-top: 6px; }
+.tr-tip div:first-of-type { border-top: 1px solid var(--line); padding-top: 6px; }
+.tr-tip i { width: 8px; height: 8px; border-radius: 3px; }
+.tr-tip span { margin-left: auto; font-weight: 600; }
 .tr-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 22px; align-items: start; }
 .tr-sports { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 12px; }
 .tr-sport { border-radius: 14px; border: 1px solid var(--line); overflow: hidden; background: linear-gradient(var(--cs), var(--surface) 60px); }

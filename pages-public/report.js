@@ -6,7 +6,7 @@
 //   - "주말 검토"·"점검"이 들어간 제목은 주말 검토 구획이다.
 // ■ 원칙
 //   - 화면 쪽에서 글자를 읽어 변환만 한다. 적혀 있지 않은 값은 만들지 않는다(미확인·– 로 표시).
-//   - 상태(완료·변경·미실행·미확인·후보…)는 줄에 적힌 낱말로만 정한다. 실측값(시간·거리)이 있으면 "완료"로 본다.
+//   - 상태(완료·변경·미실시·미확인·후보…)는 줄에 적힌 낱말로만 정한다. 실측값(시간·거리)이 있으면 "완료"로 본다.
 //   - 해석·평가 낱말이 없으면 판정하지 않는다(식단 평가가 없으면 민트밥은 "평가 없음" 표정).
 //   - 모든 본문 글자는 esc()로 이스케이프해 넣는다.
 
@@ -29,7 +29,7 @@ const RE_RANGE = /(?<![\d:])([01]?\d|2[0-3]):([0-5]\d)\s*[–~\-—]\s*([01]?\d|
 const SPORT_RULES = [
   ['other', /지상훈련|필라테스|요가|근력|웨이트|헬스|계단|스트레칭|코어|서킷|짐\b/],
   ['run', /러닝|런닝|달리기|조깅|트레드밀|\brun\b/i],
-  ['bike', /라이딩|사이클|로라|zwift|\bbike\b|\bride\b|(?<!전기)자전거/i],
+  ['bike', /라이딩|사이클|로라|즈위프트|zwift|\bbike\b|\bride\b|(?<!전기)자전거/i],
   ['swim', /수영|강습|오리발|\bswim\b/i],
 ];
 const RE_MOVE = /전기자전거|지하철|버스|도보|택시|자동차|출근|퇴근|귀가|이동/;
@@ -66,8 +66,16 @@ function measures(text) {
 // 줄에 적힌 상태 낱말 → 상태 키(components.js STATUS). 낱말이 없으면 실측값 유무로만 판단
 function statusOf(text, measured) {
   if (/선택\s*안\s*함|미선택/.test(text) && /후보/.test(text)) return 'cand-skip';
-  if (/미확인|확인\s*전|확인\s*필요/.test(text)) return 'unconfirmed';
-  if (/미실행|불참|결석|취소|못\s*함|건너뜀/.test(text)) return 'missed';
+  if (/미실행|미실시|불참|결석|취소|못\s*함|건너뜀/.test(text)) return 'missed';
+  // 수행 자체가 미확인인 계획과 완료했지만 일부 수치만 빠진 운동을 구분한다.
+  if (/미확인|확인\s*전|확인\s*필요/.test(text)) {
+    if (/후보/.test(text)) return 'cand-skip';
+    if (/(?:수행|실행|참석|출석|완료)\s*(?:여부|기록)?\s*(?:미확인|확인\s*전|확인\s*필요|없음)/.test(text)) return 'missed';
+    if (/완료|참석|출석/.test(text)) return 'done';
+    if (/(시간|시각|거리|심박|오리발|페이스|파워)\s*(?:미확인|확인\s*전|확인\s*필요)/.test(text)) return 'unconfirmed';
+    return 'missed';
+  }
+  if (/계획.*미기록|(?:수행|실행|출석|참석)\s*미기록/.test(text)) return 'missed';
   if (/미기록/.test(text)) return 'unrecorded';
   if (/후보/.test(text)) return measured ? 'cand-done' : 'cand-skip';
   if (/변경|대체/.test(text)) return 'changed';
@@ -345,7 +353,7 @@ function headline(model, st, latest = true) {
     : `<div class="hl-noring">${emptyState('운동 시간이 적힌 기록이 들어오면 종목별 링이 채워집니다.')}</div>`;
   const tiles = [
     ['운동 세션', st.sessions ? `<b data-countup="${st.sessions}">${st.sessions}</b><small class="u">회</small>` : '–', st.hasPlanStates ? `계획 ${st.planned}개 중 ${st.done}개 수행` : '기록된 운동만 셈'],
-    ['총 운동 시간', st.totalMin ? `<b data-countup="${Math.round(st.totalMin)}" data-fmt="dur">${dur(st.totalMin)}</b>` : '–', '기기 운동 시간 합계'],
+    ['총 운동 시간', st.totalMin ? `<b data-countup="${Math.round(st.totalMin)}" data-fmt="dur">${dur(st.totalMin)}</b>` : '–', '시간이 기록된 운동만'],
     ['총 거리', st.totalKm ? `<b data-countup="${st.totalKm.toFixed(1)}" data-dec="1">${st.totalKm.toFixed(1)}</b><small class="u">km</small>` : '–', '거리가 적힌 운동만'],
     ['기록한 날', `<b data-countup="${model.days.length}">${model.days.length}</b><small class="u">일</small>`, st.unconfirmed.length ? `확인 필요 ${st.unconfirmed.length}건` : '확인 필요 없음'],
   ].map(([k, v, note]) => `<div class="metric"><span>${k}</span><strong class="tnum">${v}</strong><small>${note}</small></div>`).join('');
@@ -374,11 +382,11 @@ function chipTitle(text) {
  * 상태는 줄에 적힌 낱말로만 정한다(statusOf). 오늘 열은 강조, 아직 안 온 날은 흐리게. */
 const PA_GROUPS = [
   ['done', '완료', ['done', 'cand-done', 'changed']],
-  ['missed', '미실행', ['missed']],
+  ['missed', '미실시', ['missed']],
   ['unconfirmed', '미확인', ['unconfirmed', 'unrecorded']],
   ['planned', '예정', ['planned']],
 ];
-const PA_LABEL = { done: '완료', 'cand-done': '후보 수행', changed: '변경', planned: '예정', unconfirmed: '미확인', missed: '미실행', unrecorded: '미기록', 'cand-skip': '선택 안 함', rest: '휴식' };
+const PA_LABEL = { done: '완료', 'cand-done': '후보 수행', changed: '변경', planned: '예정', unconfirmed: '미확인', missed: '미실시', unrecorded: '미기록', 'cand-skip': '선택 안 함', rest: '휴식' };
 let reportToday = null; // renderReport가 정함(미리보기에서 바꿀 수 있음)
 // 하루 기록의 월·일을 오늘과 비교: -1 지난날, 0 오늘, 1 아직 안 온 날(연도 없이 12월↔1월 넘어감만 보정)
 function dayWhen(day) {
@@ -392,7 +400,7 @@ function dayWhen(day) {
 
 function planActual(model, st) {
   const days = model.days.filter(d => d.items.some(i => i.kind === 'workout'));
-  if (!days.length) return section('plan-actual', '', head('PLAN VS ACTUAL', '계획과 실제', 'plan-actual') + emptyState('하루 기록에 운동 항목이 들어오면 요일별 상태(완료·변경·미실행·미확인·후보)를 보여 줍니다.'));
+  if (!days.length) return section('plan-actual', '', head('PLAN VS ACTUAL', '계획과 실제', 'plan-actual') + emptyState('하루 기록에 운동 항목이 들어오면 요일별 상태(완료·변경·미실시·미확인·후보)를 보여 줍니다.'));
   const C = Cmp();
   const workouts = days.flatMap(d => d.items.filter(i => i.kind === 'workout' && SPORTS.includes(i.sport)));
   const counted = workouts.filter(w => COUNTED.has(w.status));
@@ -412,7 +420,7 @@ function planActual(model, st) {
     return { s, plan, done, missed, any: all.length };
   }).filter(x => x.any);
   const sportNums = `<ul class="pa-sports">${bySport.map(x => `<li class="cmp-sp-${x.s}">${badge(x.s)}<span class="pa-sp-name">${LABEL[x.s]}</span>
-      <strong class="tnum">${x.done}${st.hasPlanStates && x.plan ? `<small>/${x.plan}</small>` : ''}</strong><span class="pa-sp-note">${st.hasPlanStates && x.plan ? '실행 / 계획' : '기록'}</span>${x.missed ? `<span class="pa-sp-miss">✕ 미실행 ${x.missed}</span>` : ''}</li>`).join('')}</ul>`;
+      <strong class="tnum">${x.done}${st.hasPlanStates && x.plan ? `<small>/${x.plan}</small>` : ''}</strong><span class="pa-sp-note">${st.hasPlanStates && x.plan ? '실행 / 계획' : '기록'}</span>${x.missed ? `<span class="pa-sp-miss">✕ 미실시 ${x.missed}</span>` : ''}</li>`).join('')}</ul>`;
 
   // 히어로 ①: 실행률 게이지(계획 상태가 적힌 주만)
   const rate = st.hasPlanStates && st.planned ? st.done / st.planned : null;
@@ -422,7 +430,7 @@ function planActual(model, st) {
       <svg viewBox="0 0 120 120" aria-hidden="true"><circle class="pa-g-track" cx="60" cy="60" r="${GR}"/>
         <circle class="pa-g-fill" cx="60" cy="60" r="${GR}" transform="rotate(-90 60 60)" style="--circ:${circ.toFixed(1)};--off:${(circ * (1 - rate)).toFixed(1)}"/></svg>
       <div class="pa-g-num"><span class="pa-g-pct"><b class="tnum" data-countup="${Math.round(rate * 100)}">${Math.round(rate * 100)}</b><small>%</small></span><span class="pa-g-sub tnum">${st.done}/${st.planned} 수행</span></div></div>`;
-  // 히어로 ②: 요일마다 세션 토큰(완료=종목 색 채움 ✓, 미실행=빨간 ✕, 예정=점선 빈칸, 미확인=?)
+  // 히어로 ②: 요일마다 세션 토큰(완료=종목 색 채움 ✓, 미실시=빨간 ✕, 예정=점선 빈칸, 미확인=?)
   const TOK = {
     done: '<path d="M7 12.5l3.2 3.2L17 9"/>', 'cand-done': '<path d="M7 12.5l3.2 3.2L17 9"/>', changed: '<path d="M7 12h10M13 8l4 4-4 4"/>',
     missed: '<path d="M8 8l8 8M16 8l-8 8"/>', unconfirmed: '<path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .8-1 1.5v.4"/><circle cx="12" cy="16.8" r=".6"/>',
@@ -437,7 +445,7 @@ function planActual(model, st) {
       return `<i class="pa-tok st-${stt} cmp-sp-${it.sport}" style="--d:${seq++}" title="${esc(`${chipTitle(it.text)} · ${PA_LABEL[stt] || '상태 미표기'}`)}"><svg viewBox="0 0 24 24" aria-hidden="true">${TOK[stt] || ''}</svg></i>`;
     }).join('');
     const doneN = list.filter(i => DONE.has(i.status)).length, missN = list.filter(i => i.status === 'missed').length;
-    return `<li class="pa-wd${when === 0 ? ' is-today' : when > 0 ? ' is-future' : ''}${missN ? ' has-missed' : ''}${list.length && doneN === list.length ? ' all-done' : ''}" aria-label="${esc(dayLong(d))}: ${list.length ? `세션 ${list.length}개, 완료 ${doneN}${missN ? `, 미실행 ${missN}` : ''}` : '운동 없음'}">
+    return `<li class="pa-wd${when === 0 ? ' is-today' : when > 0 ? ' is-future' : ''}${missN ? ' has-missed' : ''}${list.length && doneN === list.length ? ' all-done' : ''}" aria-label="${esc(dayLong(d))}: ${list.length ? `세션 ${list.length}개, 완료 ${doneN}${missN ? `, 미실시 ${missN}` : ''}` : '운동 없음'}">
       <span class="pa-wd-name">${esc(dayShort(d))}</span><span class="pa-toks">${toks || '<i class="pa-tok pa-tok--rest" aria-hidden="true"></i>'}</span></li>`;
   }).join('')}</ol>` : '';
 
@@ -450,7 +458,7 @@ function planActual(model, st) {
     const facts = [it.minutes != null ? dur(it.minutes) : null, it.km != null ? fmtKm(it.km, it.sport) : null].filter(Boolean).join(' · ');
     const ico = C ? C.icon(C.iconKey(it.sport, it.sub)) : '';
     const stLabel = status === 'none' ? '상태 미표기' : PA_LABEL[status] || status;
-    // 미실행은 종목 아이콘 위에 ✕ 도장을 겹쳐, 색을 못 구분해도 모양으로 알아보게 한다
+    // 미실시는 종목 아이콘 위에 ✕ 도장을 겹쳐, 색을 못 구분해도 모양으로 알아보게 한다
     const stamp = status === 'missed' ? '<span class="pa-x" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></span>' : '';
     return `<li class="pa-cell st-${status} cmp-sp-${it.sport}" style="--i:${ci++}" title="${esc(it.text)}">${stamp}
       <span class="pa-ico" aria-hidden="true">${ico}</span>
@@ -462,14 +470,14 @@ function planActual(model, st) {
     const when = dayWhen(d);
     const list = d.items.filter(i => i.kind === 'workout').slice().sort((a, b) => (a.start ?? 1e4) - (b.start ?? 1e4));
     const missedN = list.filter(i => i.status === 'missed').length;
-    return `<section class="pa-col${when === 0 ? ' is-today' : when > 0 ? ' is-future' : ''}${missedN ? ' has-missed' : ''}" aria-label="${esc(dayLong(d))}${when === 0 ? ' (오늘)' : when > 0 ? ' (아직 안 온 날)' : ''}${missedN ? `, 미실행 ${missedN}개` : ''}">
-      <header class="pa-colhead"><strong>${esc(dayShort(d))}</strong><span class="tnum">${d.month}.${d.date}</span>${when === 0 ? '<em>오늘</em>' : ''}${missedN ? `<b class="pa-miss-n" title="미실행 ${missedN}개">✕${missedN}</b>` : ''}</header>
+    return `<section class="pa-col${when === 0 ? ' is-today' : when > 0 ? ' is-future' : ''}${missedN ? ' has-missed' : ''}" aria-label="${esc(dayLong(d))}${when === 0 ? ' (오늘)' : when > 0 ? ' (아직 안 온 날)' : ''}${missedN ? `, 미실시 ${missedN}개` : ''}">
+      <header class="pa-colhead"><strong>${esc(dayShort(d))}</strong><span class="tnum">${d.month}.${d.date}</span>${when === 0 ? '<em>오늘</em>' : ''}${missedN ? `<b class="pa-miss-n" title="미실시 ${missedN}개">✕${missedN}</b>` : ''}</header>
       <ol class="pa-cells">${list.map(cell).join('')}</ol></section>`;
   }).join('');
 
   const note = st.hasPlanStates
-    ? `계획 ${st.planned}개 중 <b>${st.done}개</b> 수행${st.unconfirmed.length ? ` · 확인 필요 ${st.unconfirmed.length}개` : ''}. 상태는 기록에 적힌 낱말(예정·미실행·미확인·완료 등)로만 정하고, 선택하지 않은 후보는 계획 수에서 뺍니다.`
-    : '이 기록에는 예정·미실행 같은 계획 상태가 적혀 있지 않아, 실측값이 있는 운동만 완료로 표시했습니다.';
+    ? `계획 ${st.planned}개 중 <b>${st.done}개</b> 수행${st.unconfirmed.length ? ` · 확인 필요 ${st.unconfirmed.length}개` : ''}. 수행 여부가 미확인인 계획은 미실시로 표시합니다. 선택하지 않은 후보는 계획 수에서 뺍니다.`
+    : '이 기록에는 예정·미실시 같은 계획 상태가 적혀 있지 않아, 실측값이 있는 운동만 완료로 표시했습니다.';
   return section('plan-actual', 'pa-section', `${head('PLAN VS ACTUAL', '계획과 실제', 'plan-actual', st.hasPlanStates ? `<span class="chip">${st.done}/${st.planned} 수행</span>` : '')}
     ${gauge || strip ? `<div class="pa-hero${gauge ? '' : ' no-gauge'}">${gauge}<div class="pa-hero-main">${strip}${bar ? `<div class="pa-bar">${bar}</div>` : ''}</div></div>` : ''}
     <div class="pa-summary">${!(gauge || strip) && bar ? `<div class="pa-bar">${bar}</div>` : ''}${sportNums}</div>
@@ -478,8 +486,72 @@ function planActual(model, st) {
 }
 
 /* ③ 훈련 분석: 날짜별 종목 누적 막대(SVG) + 종목 카드 + 강도 */
+// 같은 날의 여러 구간을 합치지 않고 시간순으로 보여 준다. 예정·미실시와 이동은 제외한다.
+function mountTrainingChart(stack, model, st) {
+  const rows = model.days.map((day, i) => {
+    const sessions = dayDone(day).sort((a, b) => (a.start ?? Infinity) - (b.start ?? Infinity));
+    const untimed = sessions.find(w => w.minutes == null)?.sport;
+    const items = sessions.map(w => {
+      let name = SUB_NAME[w.sub] || LABEL[w.sport];
+      if (w.sport === 'bike' && /zwift|즈위프트/i.test(w.text)) name = 'Zwift 라이딩';
+      if (w.sport === 'swim') {
+        if (/소그룹/.test(w.text)) name = '소그룹 수영';
+        else if (/강습/.test(w.text)) name = '수영 강습';
+        else if (/자유수영/.test(w.text)) name = '자유수영';
+      }
+      const when = w.start == null || /정규 반|실제 시작.*기록 없음/.test(w.text) ? '' : hhmm(w.start);
+      const distance = w.km == null ? '' : w.sport === 'swim' ? fmtKm(w.km, w.sport) : `${round(w.km, 2)}km`;
+      const duration = w.minutes == null ? '완료 · 시간 미기록' : dur(Math.round(w.minutes));
+      return { sport: w.sport, name: [when, name].filter(Boolean).join(' '), value: [distance, duration].filter(Boolean).join(' · ') };
+    });
+    const minutes = SPORTS.reduce((sum, s) => sum + st.perDay[i][s], 0);
+    const total = minutes ? `${untimed ? '기록된 시간 ' : ''}${dur(Math.round(minutes))}` : items.length ? `완료 ${items.length}건` : '완료 운동 없음';
+    const title = dayLong(day);
+    const detail = [title, total, ...items.map(t => t.name + ' ' + t.value)].join(', ');
+    return { ...st.perDay[i], untimed, title, total, detail, items };
+  });
+  Cmp().stackedBars(stack, rows, { label: '날짜별 종목 운동 시간', width: 380, height: 190 });
+  const tip = document.createElement('div');
+  tip.className = 'tr-tip tnum';
+  tip.setAttribute('role', 'tooltip');
+  tip.hidden = true;
+  stack.append(tip);
+  let active;
+  function hide() {
+    active?.classList.remove('is-active');
+    active = null;
+    tip.hidden = true;
+  }
+  function show(target) {
+    if (target === active) return;
+    hide();
+    active = target;
+    active.classList.add('is-active');
+    const row = rows[target.dataset.index];
+    tip.innerHTML = `<strong>${esc(row.title)}<span>${esc(row.total)}</span></strong>` +
+      row.items.map(t => `<div><i style="background:var(--${t.sport})"></i>${esc(t.name)}<span>${esc(t.value)}</span></div>`).join('');
+    tip.hidden = false;
+    const box = stack.getBoundingClientRect(), hit = target.getBoundingClientRect();
+    const x = hit.left - box.left + hit.width / 2;
+    // 좌우 끝 요일에서도 툴팁이 카드 밖으로 잘리지 않도록 위치를 제한한다.
+    const left = x < box.width / 2 ? x + 12 : x - tip.offsetWidth - 12;
+    tip.style.left = Math.max(0, Math.min(left, box.width - tip.offsetWidth)) + 'px';
+  }
+  stack.querySelectorAll('.tr-hit').forEach(target => {
+    target.addEventListener('pointerenter', e => { if (e.pointerType !== 'touch') show(target); });
+    target.addEventListener('focus', () => show(target));
+    target.addEventListener('click', () => { target.focus({ preventScroll: true }); show(target); });
+    target.addEventListener('blur', () => { if (active === target) hide(); });
+    target.addEventListener('keydown', e => {
+      if (e.key === 'Escape') hide();
+      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); show(target); }
+    });
+  });
+  stack.addEventListener('pointerleave', e => { if (e.pointerType !== 'touch') hide(); });
+}
+
 function training(model, st) {
-  if (!st.totalMin && !st.totalKm) return section('workout-charts', '', head('TRAINING', '훈련 분석', 'workout-charts') + emptyState('운동 시간·거리가 적힌 기록이 들어오면 날짜별 누적 막대와 종목 카드가 그려집니다.'));
+  if (!st.sessions) return section('workout-charts', '', head('TRAINING', '훈련 분석', 'workout-charts') + emptyState('완료한 운동이 들어오면 날짜별 누적 막대와 종목 카드가 그려집니다.'));
   const cards = SPORTS.filter(s => st.bySport[s].count).map(s => {
     const b = st.bySport[s];
     let pace = '–';
@@ -493,7 +565,7 @@ function training(model, st) {
     }
     return `<article class="tr-sport sp-row cmp-sp-${s}">
       <div class="tr-body"><div class="tr-top">${badge(s, null, 'lg')}${spButton(s, 'tr-sport-scene', 'tr-name')}</div>
-      <dl><div><dt>횟수</dt><dd class="tnum">${b.count}회</dd></div><div><dt>시간</dt><dd class="tnum">${b.timed ? dur(b.minutes) : '미확인'}</dd></div>
+      <dl><div><dt>횟수</dt><dd class="tnum">${b.count}회</dd></div><div><dt>시간</dt><dd class="tnum">${b.timed ? dur(b.minutes) : '미기록'}${b.timed && b.timed < b.count ? ` <small>(${b.timed}회 기준)</small>` : ''}</dd></div>
       <div><dt>거리</dt><dd class="tnum">${b.kmCount ? fmtKm(b.km, s) : '–'}</dd></div><div><dt>${s === 'bike' ? '평균 속도' : '평균 페이스'}</dt><dd class="tnum">${s === 'other' ? '–' : pace}</dd></div></dl>
       ${s === 'other' ? spSubButtons(model, 'tr-sport-scene') : ''}</div></article>`;
   }).join('');
@@ -502,7 +574,8 @@ function training(model, st) {
   return section('workout-charts', '', `${head('TRAINING', '훈련 분석', 'workout-charts', `<div class="legend">${legend}</div>`)}
     <div class="tr-grid">
       <div class="tr-chart"><div class="tr-stack" data-stack="1"></div>
-        <p class="summary">${top ? `가장 오래 한 종목은 <b>${LABEL[top]}</b>(${dur(st.bySport[top].minutes)})이에요.` : '시간이 적힌 운동이 없어 막대는 비어 있어요.'} 확인 범위는 기록된 ${model.days.length}일이며, 이동 시간은 포함하지 않습니다.</p></div>
+        <p class="tr-help">요일에 마우스를 올리거나 탭하면 운동 내역을 볼 수 있어요.${st.sessions > SPORTS.reduce((n, s) => n + st.bySport[s].timed, 0) ? ' <b>✓ 완료 · 시간 미기록</b>' : ''}</p>
+        <p class="summary">${top ? `가장 오래 한 종목은 <b>${LABEL[top]}</b>(${dur(st.bySport[top].minutes)})이에요.` : '완료한 운동의 시간이 기록되지 않았어요.'} 확인 범위는 기록된 ${model.days.length}일이며, 이동 시간은 포함하지 않습니다.</p></div>
       <div class="tr-sports">${cards}</div>
     </div>
     ${cards ? spPanel('tr-sport-scene') : ''}
@@ -701,7 +774,7 @@ function timeline(model) {
   if (we.length) parts.push(group('weekend', '주말', `토·일 · ${we.length}일`, we, weekendCards(we)));
   else parts.push(`<div class="tl-group tl-group--weekend is-waiting" id="tl-weekend"><header class="tl-grp-head"><span class="tl-grp-tag">${SUN_ICO}주말<small>토·일</small></span></header><p class="tl-we-wait">토·일 기록이 들어오면 주말 타임라인을 여기에 따로 모아 보여 줘요.</p></div>`);
   const jump = `<nav class="tl-jump" aria-label="평일·주말로 이동">${wk.length ? `<a href="#tl-weekday">${WEEK_ICO}평일 ${wk.length}일</a>` : ''}<a href="#tl-weekend" class="is-we">${SUN_ICO}주말 ${we.length ? `${we.length}일` : '대기'}</a></nav>`;
-  return section('daily-records', '', `${head('DAILY', '일간 타임라인', 'daily-records', '<div class="legend tl-legend"><span><i class="lg-bar"></i>실제</span><span><i class="lg-plan"></i>예정·미확인</span><span><i class="lg-move"></i>이동</span><span><i class="lg-dot"></i>시각 기록</span></div>')}
+  return section('daily-records', '', `${head('DAILY', '일간 타임라인', 'daily-records', '<div class="legend tl-legend"><span><i class="lg-bar"></i>실제</span><span><i class="lg-plan"></i>계획·미실시</span><span><i class="lg-move"></i>이동</span><span><i class="lg-dot"></i>시각 기록</span></div>')}
     ${jump}${parts.join('')}`);
 }
 
@@ -1190,7 +1263,7 @@ function weekTiles(model, st) {
       vis: `<svg class="wk-ring" viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="16"/><circle class="on" cx="20" cy="20" r="16" transform="rotate(-90 20 20)" style="--c:${C.toFixed(1)};--o:${(C * (1 - r)).toFixed(1)}"/></svg><span class="wk-pct tnum">${Math.round(r * 100)}%</span>`,
       say: `계획 ${st.planned}개 중 ${st.done}개` });
   }
-  // 종목별: 계획이 적힌 종목만(예정·미실행·완료)
+  // 종목별: 계획이 적힌 종목만(예정·미실시·완료)
   SPORTS.forEach(sp => {
     const all = model.days.flatMap(d => d.items.filter(i => i.kind === 'workout' && i.sport === sp));
     const plan = all.filter(w => COUNTED.has(w.status));
@@ -1456,7 +1529,7 @@ function hydrate(root, model, st, latestWeek = true) {
   root.querySelectorAll('.ml-photo img').forEach(img => img.addEventListener('error', () => { img.closest('.ml-photo')?.classList.remove('has-thumb'); img.remove(); }, { once: true }));
   // 누적 막대(SVG)
   const stack = root.querySelector('[data-stack]');
-  if (stack && C) C.stackedBars(stack, st.perDay, { label: '날짜별 종목 운동 시간', width: 380, height: 190 });
+  if (stack && C) mountTrainingChart(stack, model, st);
   // 수면 밴드·체중 스파크라인
   if (C) {
     const { sleepRows, weights } = recoveryData(model);
