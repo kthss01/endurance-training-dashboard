@@ -6,7 +6,6 @@ const login = document.querySelector('#login');
 const logout = document.querySelector('#logout');
 const status = document.querySelector('#status');
 const report = document.querySelector('#report');
-const dashboardStatus = document.querySelector('#dashboard-status');
 const dashboardSub = document.querySelector('#dashboard-sub');
 const { showDashboard, updateNav } = initShell();
 // 공개 요약은 로그인 화면과 대시보드 두 곳에 같은 모양으로 그린다
@@ -16,11 +15,8 @@ function setPublicStatus(text) {
   publicStatuses.forEach(node => { node.textContent = text; });
 }
 const sharing = document.querySelector('#sharing');
-const form = document.querySelector('#sharing-form');
 const fields = document.querySelector('#sharing-fields');
-const preview = document.querySelector('#sharing-preview');
-const previewText = document.querySelector('#preview-text');
-const publish = document.querySelector('#publish');
+const retry = document.querySelector('#sharing-retry');
 const sharingStatus = document.querySelector('#sharing-status');
 // 공개 항목: 키 · 이름 · 단위 · 값 표시
 const metrics = [
@@ -30,7 +26,6 @@ const metrics = [
   ['runKm', '러닝 거리', 'km', v => `${v.toLocaleString('ko-KR')}km`],
   ['minutes', '총 운동 시간', '분', v => `${Math.floor(v / 60)}h ${String(Math.round(v % 60)).padStart(2, '0')}m`],
 ];
-const PERIOD_FIELDS = ['kind', 'start', 'days'];
 const pick = (data, keys) => Object.fromEntries(keys.filter(k => Number.isFinite(data?.[k])).map(k => [k, data[k]]));
 
 // 공개 문서 상태: 누적(summary 문서)과 주·월(publicPeriods 컬렉션)
@@ -57,9 +52,9 @@ function renderPublic() {
  * - 기록에 있는 주·월은 새로 계산한 값으로 바꾼다. 단, 이미 공개된 같은 기간이 더 많은 날을 담고 있으면(오래된 주가 기록에서 빠진 경우) 그대로 둔다.
  * - 기록에서 빠진 예전 기간은 남기되, 선택을 해제한 항목은 지운다.
  * - 누적은 공개되는 주간 값을 모두 더한다. */
-function buildPublish(keys) {
-  const calc = publicPeriods(currentBody);
-  const existing = new Map(publicList.map(p => [p.id, p]));
+function buildPublish(keys, body = currentBody, list = publicList) {
+  const calc = publicPeriods(body);
+  const existing = new Map(list.map(p => [p.id, p]));
   const periods = new Map();
   for (const p of [...calc.weeks, ...calc.months]) {
     const old = existing.get(p.id);
@@ -96,6 +91,7 @@ function populateFields(data) {
     label.className = 'share-opt';
     const selected = document.createElement('input');
     selected.type = 'checkbox';
+    selected.dataset.key = key;
     selected.name = key + '-selected';
     selected.checked = Number.isFinite(data[key]);
     const title = document.createElement('strong');
@@ -160,130 +156,153 @@ async function initialize() {
   });
   const db = dbSdk.getFirestore(app);
   const publicRef = dbSdk.doc(db, 'publicDashboard', 'summary');
-  let pending = null;
-  let saving = false;
-  let owner = null;
+  // 공개된 누적 문서의 숫자 키가 마지막으로 승인된 항목이다.
+  // 설정을 바꾼 항목만 덮어써서 다른 탭에서 해제한 항목을 다시 공개하지 않는다.
+  const privateRef = dbSdk.doc(db, 'privateDashboard', 'latest');
+  const periods = dbSdk.collection(db, 'publicPeriods');
+  const same = (a, b) => Object.keys(a).length === Object.keys(b).length &&
+    Object.keys(a).every(k => a[k] === b[k]);
+  let session = null;
+  const live = s => s && s === session && auth.currentUser === s.user;
 
   dbSdk.onSnapshot(publicRef, snapshot => {
     publicTotal = snapshot.data() ?? {};
     renderPublic();
+    if (live(session) && !session.busy) reflectSelection(publicTotal);
   }, () => {
     setPublicStatus('공개 운동 요약을 불러오지 못했습니다.');
   });
-  // 주간·월간 공개 기간(규칙이 아직 없으면 누적만 보여 준다)
-  const periodsQuery = dbSdk.query(dbSdk.collection(db, 'publicPeriods'), dbSdk.limit(400));
-  dbSdk.onSnapshot(periodsQuery, snapshot => {
+  dbSdk.onSnapshot(periods, snapshot => {
     publicList = snapshot.docs.map(d => ({ id: d.id, ...d.data() }));
+    if (live(session) && session.loaded && !session.busy) populateFields(publicTotal);
     renderPublic();
-  }, () => {
-    publicList = [];
-  });
+  }, () => { publicList = []; });
 
-  form.addEventListener('change', () => {
-    pending = null;
-    preview.hidden = true;
-  });
-  form.addEventListener('submit', event => {
-    event.preventDefault();
-    if (saving || !owner || auth.currentUser !== owner) return;
-    pending = buildPublish(selectedKeys());
-    const lines = metrics.filter(([key]) => pending.keys.includes(key)).map(([key, name, , fmt]) => `${name} 누적 ${fmt(pending.total[key])}`);
-    const nW = pending.docs.filter(d => d.kind === 'week').length, nM = pending.docs.filter(d => d.kind === 'month').length;
-    previewText.textContent = lines.length
-      ? `${lines.join(' · ')} — 주간 ${nW}개 · 월간 ${nM}개 기간이 함께 공개됩니다.`
-      : '공개 항목을 모두 내립니다(주간·월간 기간도 함께 지웁니다).';
-    preview.hidden = false;
-    sharingStatus.textContent = '';
-  });
-  publish.addEventListener('click', async () => {
-    if (!pending || saving || !owner || auth.currentUser !== owner) return;
-    const user = owner;
-    const data = pending;
-    saving = true;
-    publish.disabled = true;
-    fields.inert = true;
-    try {
-      // 누적 문서와 주·월 문서를 한 번에 저장한다(일부만 저장되지 않게)
-      const batch = dbSdk.writeBatch(db);
-      batch.set(publicRef, data.total);
-      data.docs.forEach(d => {
-        const ref = dbSdk.doc(db, 'publicPeriods', d.id);
-        if (!data.keys.length) batch.delete(ref);
-        else batch.set(ref, Object.fromEntries(Object.entries(d).filter(([k]) => k !== 'id' && (PERIOD_FIELDS.includes(k) || data.keys.includes(k)))));
-      });
-      await batch.commit();
-      if (auth.currentUser !== user) return;
-      publicTotal = data.total;
-      publicList = data.keys.length ? data.docs : [];
-      renderPublic();
-      pending = null;
-      preview.hidden = true;
-      sharingStatus.textContent = '공개 설정을 저장했습니다.';
-    } catch (error) {
-      if (auth.currentUser === user) {
-        sharingStatus.textContent = error?.code === 'permission-denied'
-          ? '공개 설정을 저장하지 못했습니다. Firestore 보안 규칙(firestore.rules)의 주간·월간 공개 항목이 아직 적용되지 않았을 수 있습니다.'
-          : '공개 설정을 저장하지 못했습니다.';
-      }
-    } finally {
-      saving = false;
-      publish.disabled = false;
-      fields.inert = false;
+  function reflectSelection(data) {
+    for (const input of fields.querySelectorAll('input')) {
+      input.checked = Number.isFinite(data[input.dataset.key]);
     }
-  });
+  }
 
-  authSdk.onAuthStateChanged(auth, async user => {
+  async function sync(s, edits) {
+    return dbSdk.runTransaction(db, async tx => {
+      const previous = (await tx.get(publicRef)).data() ?? {};
+      const keys = PUBLIC_KEYS.filter(k => edits.has(k) ? edits.get(k) : Number.isFinite(previous[k]));
+      if (!keys.length && !edits.size) return { total: previous, changed: false };
+      const body = (await tx.get(privateRef)).data()?.body;
+      if (!live(s)) throw new Error('로그인 변경');
+      // 서버에 있는 모든 기간을 기준으로 계산한다. 초기 캐시나 일부 기간만으로 누적을 덮어쓰지 않는다.
+      const snapshot = await dbSdk.getDocsFromServer(periods);
+      const list = snapshot.docs.map(d => ({ id: d.id, ...d.data() }));
+      const data = buildPublish(keys, typeof body === 'string' ? body : '', list);
+      if (!live(s)) throw new Error('로그인 변경');
+      if (keys.length && !data.week && edits.size === 0) return { total: previous, changed: false };
+      const existing = new Map(snapshot.docs.map(d => [d.id, d.data()]));
+      let changed = !same(previous, data.total);
+      if (!keys.length) {
+        snapshot.docs.forEach(d => tx.delete(d.ref));
+        changed ||= snapshot.size > 0;
+      } else {
+        for (const { id, ...values } of data.docs) {
+          if (same(existing.get(id) ?? {}, values)) continue;
+          tx.set(dbSdk.doc(periods, id), values);
+          changed = true;
+        }
+      }
+      if (changed) tx.set(publicRef, data.total);
+      return { total: data.total, changed };
+    });
+  }
+
+  // 빠른 연속 선택은 마지막 상태까지 순서대로 처리한다. 저장 실패 시 서버의 선택으로 복원한다.
+  async function schedule(s) {
+    if (!live(s)) return;
+    s.dirty = true;
+    if (s.busy) return;
+    s.busy = true;
+    sharing.setAttribute('aria-busy', 'true');
+    sharingStatus.textContent = '공개 설정 동기화 중…';
+    retry.hidden = true;
+    try {
+      while (live(s) && s.dirty) {
+        s.dirty = false;
+        const edits = s.edits;
+        s.edits = new Map();
+        const result = await sync(s, edits);
+        if (!live(s)) return;
+        if (!s.dirty) {
+          reflectSelection(result.total);
+          sharingStatus.textContent = result.changed ? '저장 완료 · 공개 요약에 반영했습니다.' : '최신 상태입니다.';
+        }
+      }
+    } catch {
+      if (!live(s)) return;
+      s.edits.clear();
+      reflectSelection(publicTotal);
+      sharingStatus.textContent = '저장하지 못했습니다. 공개 상태를 확인하고 변경할 항목을 다시 선택하세요.';
+      retry.hidden = false;
+    } finally {
+      s.busy = false;
+      if (live(s)) sharing.removeAttribute('aria-busy');
+    }
+  }
+  fields.addEventListener('change', event => {
+    const input = event.target;
+    if (!live(session) || !PUBLIC_KEYS.includes(input.dataset.key)) return;
+    session.edits.set(input.dataset.key, input.checked);
+    schedule(session);
+  });
+  retry.addEventListener('click', () => schedule(session));
+  function disconnect() {
+    session?.unsubscribe?.();
+    session = null;
     clearReport();
     showDashboard(false);
     sharing.hidden = true;
     sharing.open = false;
+    sharing.removeAttribute('aria-busy');
     fields.replaceChildren();
     sharingStatus.textContent = '';
-    pending = null;
-    preview.hidden = true;
-    owner = null;
+    retry.hidden = true;
+  }
+  authSdk.onAuthStateChanged(auth, user => {
+    disconnect();
     login.disabled = Boolean(user);
     if (!user) {
       status.textContent = '상세 기록을 보려면 로그인하세요.';
       return;
     }
     status.textContent = '상세 기록을 불러오는 중입니다.';
-    try {
-      const snapshot = await dbSdk.getDocFromServer(dbSdk.doc(db, 'privateDashboard', 'latest'));
-      if (auth.currentUser !== user) return;
-      const body = snapshot.data()?.body;
-      showDashboard(true, typeof body === 'string' && body.trim() ? '' : '등록된 상세 기록이 없습니다.');
-      document.querySelector('#dashboard-title').focus();
-      currentBody = typeof body === 'string' ? body : '';
-      if (typeof body === 'string' && body.trim()) {
-        showReport(body);
-      } else {
-        updateNav();
-      }
-      try {
-        const publicSnapshot = await dbSdk.getDocFromServer(publicRef);
-        if (auth.currentUser !== user) return;
-        populateFields(publicSnapshot.data() ?? {});
-        owner = user;
-        sharing.hidden = false;
-      } catch {
-        if (auth.currentUser === user) {
-          dashboardStatus.textContent = '공개 설정을 불러오지 못했습니다.';
-          dashboardStatus.hidden = false;
-        }
-      }
-    } catch (error) {
-      if (auth.currentUser !== user) return;
-      status.textContent = error.code === 'permission-denied'
+    const s = session = { user, edits: new Map(), busy: false, dirty: false, loaded: false };
+    s.unsubscribe = dbSdk.onSnapshot(privateRef, { includeMetadataChanges: true }, snapshot => {
+      if (!live(s) || snapshot.metadata.fromCache) return;
+      const raw = snapshot.data()?.body;
+      const body = typeof raw === 'string' ? raw : '';
+      if (s.loaded && body === currentBody) return;
+      const initial = !s.loaded;
+      s.loaded = true;
+      clearReport();
+      currentBody = body;
+      showDashboard(true, body.trim() ? '' : '등록된 상세 기록이 없습니다.');
+      if (initial) document.querySelector('#dashboard-title').focus();
+      if (body.trim()) showReport(body);
+      else updateNav();
+      const selected = s.busy ? Object.fromEntries(selectedKeys().map(k => [k, 0])) : publicTotal;
+      populateFields(selected);
+      sharing.hidden = false;
+      schedule(s);
+    }, async error => {
+      if (!live(s)) return;
+      disconnect();
+      const message = error.code === 'permission-denied'
         ? '이 계정에는 상세 기록 열람 권한이 없습니다.'
         : '상세 기록을 불러오지 못했습니다.';
-      const message = status.textContent;
       await authSdk.signOut(auth).catch(() => {});
       if (!auth.currentUser || auth.currentUser === user) {
         login.disabled = false;
         status.textContent = message;
       }
-    }
+    });
   });
 
   login.addEventListener('click', async () => {
@@ -296,8 +315,7 @@ async function initialize() {
     }
   });
   logout.addEventListener('click', async () => {
-    clearReport();
-    showDashboard(false);
+    disconnect();
     try {
       await authSdk.signOut(auth);
     } catch {
