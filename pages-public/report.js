@@ -7,7 +7,7 @@
 // ■ 원칙
 //   - 화면 쪽에서 글자를 읽어 변환만 한다. 적혀 있지 않은 값은 만들지 않는다(미확인·– 로 표시).
 //   - 상태(완료·변경·미실시·미확인·후보…)는 줄에 적힌 낱말로만 정한다. 실측값(시간·거리)이 있으면 "완료"로 본다.
-//   - 해석·평가 낱말이 없으면 판정하지 않는다(식단 평가가 없으면 민트밥은 "평가 없음" 표정).
+//   - 해석·평가 낱말이 없으면 판정하지 않는다(평가를 적지 않은 끼니는 좋았던 음식에 넣지 않는다).
 //   - 모든 본문 글자는 esc()로 이스케이프해 넣는다.
 
 import { esc, dur, countIn, mountScene, stopScenes, reducedMotion, todayKst } from './views.js';
@@ -694,94 +694,253 @@ function stripClock(text) {
   return text.replace(RE_RANGE, '').replace(/^\s*([01]?\d|2[0-3]):[0-5]\d(?!:)\s*/, '').replace(/^\s*·\s*/, '').trim() || text;
 }
 
-/* ④ 일간 타임라인: 평일(월–금)과 주말(토·일)을 따로 묶는다. 묶음마다 시각 축을 따로 잡고(주말은 활동 시간대가 달라서),
- * 주말 묶음 위에는 날마다 완료 운동·기록상 첫/마지막 시각을 카드로 보여 준다(적힌 값만 계산). */
-const isWeekend = d => d.weekday === '토' || d.weekday === '일';
+/* ④·⑤·⑥ 공통 뼈대: 요일 일곱 기둥.
+ * 시간표·식탁·수면이 모두 같은 자리에 월~일을 세운다(평일 5칸 | 주말 2칸). 스타일은 daily.css.
+ * - 아직 안 온 날(아직)과 지났는데 기록이 없는 날(기록 없음)을 구분한다.
+ * - 지난 주인데 평일(또는 주말) 기록이 통째로 없으면 그 묶음은 그리지 않는다. */
 const SUN_ICO = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4.2" fill="currentColor"/><path d="M12 2.8v2.4M12 18.8v2.4M2.8 12h2.4M18.8 12h2.4M5.5 5.5l1.7 1.7M16.8 16.8l1.7 1.7M5.5 18.5l1.7-1.7M16.8 7.2l1.7-1.7" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>';
+const RISE_ICO = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 17a6 6 0 0 1 12 0z" fill="currentColor"/><path d="M2.5 17h19M12 5v3M4.6 9.6l2 2M19.4 9.6l-2 2M7 20.5h10" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" fill="none"/></svg>';
+const MOON_ICO = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.6A8.4 8.4 0 0 1 9.4 4 8.4 8.4 0 1 0 20 14.6Z" fill="currentColor"/></svg>';
+const DUSK_ICO = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 14a6 6 0 0 1 12 0z" fill="currentColor"/><path d="M2.5 14h19M5.5 17.5h13M8.5 21h7" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>';
 const WEEK_ICO = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15" rx="3" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M3.5 10h17M8 3v4M16 3v4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>';
+const PEN_ICO = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 19.5l1-4.2L16 4.8a1.8 1.8 0 0 1 2.6 0l.6.6a1.8 1.8 0 0 1 0 2.6L8.7 18.5Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>';
 const fmtMin = v => { const m = Math.round(v); return m >= 60 ? `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, '0')}m` : `${m}m`; };
 const dayDone = day => day.items.filter(i => i.kind === 'workout' && SPORTS.includes(i.sport) && DONE.has(i.status));
-// 기록상 첫·마지막 시각(자정 넘긴 새벽 기록은 그날 밤으로 본다)
-function daySpan(day) {
-  const t = day.items.filter(i => i.start != null);
-  if (!t.length) return null;
-  const late = m => (m < 4 * 60 ? m + 24 * 60 : m);
-  return { first: Math.min(...t.map(i => i.start)), last: Math.max(...t.map(i => late(i.end != null && i.end > i.start ? i.end : i.start))) };
+
+const WD = ['월', '화', '수', '목', '금', '토', '일'];
+// 날짜 → 일 번호. 기록에는 연도가 없으므로 오늘에서 6개월 안쪽으로 가까운 해로 본다(12월↔1월)
+function dayNo(month, date) {
+  const [y, m] = (reportToday || todayKst()).split('-').map(Number);
+  const year = month - m > 6 ? y - 1 : m - month > 6 ? y + 1 : y;
+  return Math.round(Date.UTC(year, month - 1, date) / 864e5);
 }
-function tlGroupStats(days) {
-  const ws = days.flatMap(dayDone);
-  return { n: ws.length, min: ws.reduce((t, w) => t + (w.minutes || 0), 0), moves: days.reduce((t, d) => t + d.items.filter(i => i.kind === 'move').length, 0) };
+function weekFrames(model) {
+  const [ty, tm, td] = (reportToday || todayKst()).split('-').map(Number);
+  const now = Math.round(Date.UTC(ty, tm - 1, td) / 864e5);
+  const weeks = new Map();
+  model.days.forEach(d => {
+    const no = dayNo(d.month, d.date);
+    const idx = d.weekday ? WD.indexOf(d.weekday) : (new Date(no * 864e5).getUTCDay() + 6) % 7;
+    const slots = weeks.get(no - idx) || weeks.set(no - idx, []).get(no - idx);
+    // 같은 날짜 구획이 둘이면 한 칸에 합친다
+    slots[idx] = slots[idx] ? { ...slots[idx], items: [...slots[idx].items, ...d.items], notes: [...slots[idx].notes, ...d.notes] } : d;
+  });
+  const frames = [...weeks.entries()].sort((a, b) => a[0] - b[0]).map(([monday, slots]) => {
+    const all = WD.map((wd, idx) => {
+      const day = new Date((monday + idx) * 864e5);
+      return { wd, idx, we: idx > 4, d: slots[idx] ?? null, when: Math.sign(monday + idx - now), month: day.getUTCMonth() + 1, date: day.getUTCDate() };
+    });
+    const keep = we => all.some(c => c.we === we && (c.d || c.when >= 0));
+    const cols = all.filter(c => keep(c.we));
+    const wk = cols.filter(c => !c.we).length, we = cols.length - wk;
+    // 1번 칸은 이름 자리, 평일과 주말 사이에 좁은 틈 한 칸
+    cols.forEach((c, k) => { c.at = k + 2 + (c.we && wk ? 1 : 0); });
+    const tpl = ['var(--ax)', wk ? `repeat(${wk},minmax(0,var(--col)))` : '', wk && we ? 'var(--gap)' : '', we ? `repeat(${we},minmax(0,var(--col)))` : ''].filter(Boolean).join(' ');
+    return { all, cols, wk, we, tpl };
+  });
+  // 그날 밤의 취침은 다음 날(기상일) 기록에 적힌다 → 다음 날 칸을 이어 둔다
+  const flat = frames.flatMap(f => f.all);
+  flat.forEach((c, k) => { c.next = flat[k + 1]?.d && (c.idx < 6 || flat[k + 1].idx === 0) ? flat[k + 1].d : null; });
+  return frames;
 }
-function weekendCards(days) {
-  return `<ul class="tl-we-cards">${days.map((d, k) => {
-    const ws = dayDone(d), min = ws.reduce((t, w) => t + (w.minutes || 0), 0);
-    const span = daySpan(d);
-    const sports = [...new Set(ws.map(w => `${w.sport}|${w.sub || ''}`))].map(x => { const [sp, sub] = x.split('|'); return badge(sp, sub || null, 'sm'); }).join('');
-    const pend = d.items.filter(i => i.kind === 'workout' && ['planned', 'unconfirmed', 'unrecorded'].includes(i.status)).length;
-    const rest = !ws.length && d.items.some(i => i.status === 'rest');
-    return `<li class="tl-we-card" style="--k:${k}"><p class="tl-we-day"><b>${esc(d.weekday || '')}</b><span>${d.month}.${d.date}</span></p>
-      <p class="tl-we-sports">${sports || `<span class="tl-we-rest">${rest ? '쉬는 날' : '완료 운동 없음'}</span>`}</p>
-      <p class="tl-we-min">${ws.length ? `<b class="tnum">${fmtMin(min)}</b><small>운동 ${ws.length}건</small>` : pend ? `<small>예정·미확인 ${pend}건</small>` : rest ? '<b class="tl-we-zz" aria-hidden="true">z<sup>z</sup></b><small>휴식</small>' : '<small>–</small>'}</p>
-      ${span ? `<p class="tl-we-span tnum" title="기록에 적힌 첫 시각과 마지막 시각"><span>${hhmm(span.first)}</span><i aria-hidden="true"></i><span>${hhmm(span.last)}</span></p>` : '<p class="tl-we-span is-none">시각 기록 없음</p>'}</li>`;
-  }).join('')}</ul>`;
-}
-function tlRows(days) {
-  const timed = days.flatMap(d => d.items.filter(i => i.start != null));
-  let from = 5 * 60, to = 24 * 60;
-  timed.forEach(i => { from = Math.min(from, Math.floor(i.start / 60) * 60); if (i.end != null && i.end > i.start) to = Math.max(to, Math.ceil(i.end / 60) * 60); });
-  const span = to - from;
-  const pct = m => ((m - from) / span * 100).toFixed(2);
-  const ticks = [];
-  for (let t = from; t <= to; t += 180) ticks.push(`<span style="left:${pct(t)}%">${hhmm(t)}</span>`);
-  const kindLabel = { workout: '운동', meal: '식사', sleep: '수면', move: '이동', event: '도착·출발', weight: '체중', note: '메모' };
-  const rows = days.map(day => {
-    const items = day.items.filter(i => i.kind !== 'note' || i.start != null);
-    const marks = items.filter(i => i.start != null).map(i => {
-      const cls = i.kind === 'workout' ? `cmp-sp-${i.sport}` : `tl-${i.kind}`;
-      const planned = i.kind === 'workout' && ['planned', 'cand-skip', 'unconfirmed', 'unrecorded', 'missed'].includes(i.status);
-      const tip = `${hhmm(i.start)}${i.end != null ? `–${hhmm(i.end)}` : ''} ${i.text}`;
-      if (i.end != null && i.end > i.start) {
-        return `<span class="tl-bar ${cls}${planned ? ' is-plan' : ''}${i.kind === 'move' ? ' is-move' : ''}" style="left:${pct(i.start)}%;width:${(Number(pct(i.end)) - Number(pct(i.start))).toFixed(2)}%" title="${esc(tip)}"></span>`;
-      }
-      return `<span class="tl-dot ${cls}${planned ? ' is-plan' : ''}" style="left:${pct(i.start)}%" title="${esc(tip)}"></span>`;
-    }).join('');
-    const ordered = items.filter(i => i.start != null).sort((a, b) => a.start - b.start);
-    const untimed = day.items.filter(i => i.start == null && i.kind !== 'meal');
-    const C = Cmp();
-    const li = i => {
-      const ico = i.kind === 'workout' ? badge(i.sport, i.sub, 'sm') : `<span class="tl-k tl-${i.kind}" aria-hidden="true"></span>`;
-      return `<li class="tl-item k-${i.kind}">${ico}<span class="tl-time tnum">${i.start != null ? `${hhmm(i.start)}${i.end != null ? `–${hhmm(i.end)}` : ''}` : '시각 없음'}</span><span class="tl-text">${esc(stripClock(i.text))}</span>${i.kind !== 'workout' ? `<span class="tl-kind">${kindLabel[i.kind] || ''}</span>` : i.status && i.status !== 'done' && C ? `<span class="tl-kind">${C.STATUS[C.normalizeStatus(i.status)].label}</span>` : ''}</li>`;
-    };
-    const mealCount = day.items.filter(i => i.kind === 'meal').length;
-    return `<article class="tl-day"><header class="tl-head"><strong>${esc(dayLong(day))}</strong>${day.label !== dayLong(day) ? `<span>${esc(day.label.replace(RE_DAY, '').replace(/^\s*[(（][^)）]*[)）]\s*/, '').trim())}</span>` : ''}</header>
-      <div class="tl-track" role="img" aria-label="${esc(dayLong(day))} 시각 기록 ${ordered.length}건${ordered.length ? `: ${ordered.map(i => `${hhmm(i.start)} ${i.text}`).join(', ')}` : ''}">${marks || '<span class="tl-none">시각이 적힌 기록 없음</span>'}</div>
-      <ol class="tl-list">${ordered.map(li).join('')}</ol>
-      ${untimed.length ? `<div class="tl-untimed"><p class="tl-sub">시각 없는 기록</p><ul class="tl-list">${untimed.map(li).join('')}</ul></div>` : ''}
-      ${mealCount ? `<p class="tl-meal-link">식사 ${mealCount}건은 <a href="#meal-records">식단</a>에서 볼 수 있어요.</p>` : ''}
-      ${day.notes.length ? `<p class="tl-notes">${day.notes.map(esc).join('<br>')}</p>` : ''}</article>`;
+const frameName = f => `${f.cols[0].month}.${f.cols[0].date}–${f.cols.at(-1).month}.${f.cols.at(-1).date}`;
+const colCls = c => `${c.we ? ' is-we' : ''}${c.when === 0 ? ' is-today' : ''}${c.when > 0 ? ' is-future' : ''}${c.d ? '' : ' is-none'}`;
+// 기록이 없는 칸의 말: 아직 안 온 날 / 오늘 / 지난 날
+const noneWord = c => (c.when > 0 ? '아직' : c.when === 0 ? '오늘' : '기록 없음');
+
+// 평일·주말 이름표 + 주말 바탕. stat(cols) → 묶음 옆에 붙일 짧은 값
+function groupTags(f, stat) {
+  return [[false, f.wk], [true, f.we]].filter(([, n]) => n).map(([we, n]) => {
+    const list = f.cols.filter(c => c.we === we);
+    const at = `${list[0].at} / span ${n}`;
+    return `${we ? `<div class="dg-webox" style="grid-column:${at}" aria-hidden="true"></div>` : ''}<div class="dg-grp${we ? ' is-we' : ''}" style="grid-column:${at}">${we ? SUN_ICO : WEEK_ICO}<b>${we ? '주말' : '평일'}</b>${stat ? `<small class="tnum">${stat(list)}</small>` : ''}</div>`;
   }).join('');
-  return `<div class="tl-axis" aria-hidden="true">${ticks.join('')}</div>${rows}`;
 }
-function timeline(model) {
-  if (!model.days.length) return section('daily-records', '', head('DAILY', '일간 타임라인', 'daily-records') + emptyState('날짜(예: 12월 6일)로 시작하는 기록이 들어오면 하루 흐름을 시각 순서로 보여 줍니다.'));
-  const wk = model.days.filter(d => !isWeekend(d)), we = model.days.filter(isWeekend);
-  const statLine = st => `<span class="tl-grp-stat">${st.n ? `운동 <b class="tnum">${st.n}</b>건 · <b class="tnum">${fmtMin(st.min)}</b>` : '완료 운동 없음'}${st.moves ? ` · 이동 <b class="tnum">${st.moves}</b>건` : ''}</span>`;
-  const group = (key, label, range, days, extra = '') => `<div class="tl-group tl-group--${key}" id="tl-${key}">
-    <header class="tl-grp-head"><span class="tl-grp-tag">${key === 'weekend' ? SUN_ICO : WEEK_ICO}${label}<small>${range}</small></span>${statLine(tlGroupStats(days))}</header>
-    ${extra}${tlRows(days)}</div>`;
-  const parts = [];
-  if (wk.length) parts.push(group('weekday', '평일', `월–금 · ${wk.length}일`, wk));
-  if (we.length) parts.push(group('weekend', '주말', `토·일 · ${we.length}일`, we, weekendCards(we)));
-  else parts.push(`<div class="tl-group tl-group--weekend is-waiting" id="tl-weekend"><header class="tl-grp-head"><span class="tl-grp-tag">${SUN_ICO}주말<small>토·일</small></span></header><p class="tl-we-wait">토·일 기록이 들어오면 주말 타임라인을 여기에 따로 모아 보여 줘요.</p></div>`);
-  const jump = `<nav class="tl-jump" aria-label="평일·주말로 이동">${wk.length ? `<a href="#tl-weekday">${WEEK_ICO}평일 ${wk.length}일</a>` : ''}<a href="#tl-weekend" class="is-we">${SUN_ICO}주말 ${we.length ? `${we.length}일` : '대기'}</a></nav>`;
-  return section('daily-records', '', `${head('DAILY', '일간 타임라인', 'daily-records', '<div class="legend tl-legend"><span><i class="lg-bar"></i>실제</span><span><i class="lg-plan"></i>계획·미실시</span><span><i class="lg-move"></i>이동</span><span><i class="lg-dot"></i>시각 기록</span></div>')}
-    ${jump}${parts.join('')}`);
+// 요일 머리. 기록이 있는 날은 버튼: 누르면 아래에 그날 원문이 펼쳐진다
+function dayHead(c, panelId, sub, label) {
+  const inner = `<b>${c.wd}</b><small class="tnum">${c.when === 0 ? '오늘' : `${c.month}.${c.date}`}</small>${sub ? `<span class="dg-sub tnum">${sub}</span>` : ''}`;
+  if (!c.d || !panelId) return `<div class="dg-day${colCls(c)}" style="--at:${c.at}">${inner}</div>`;
+  return `<button type="button" class="dg-day${colCls(c)}" style="--at:${c.at}" aria-expanded="false" aria-controls="${panelId}" aria-label="${esc(`${dayLong(c.d)} ${label}`)}">${inner}<i class="dg-caret" aria-hidden="true"></i></button>`;
+}
+// 무엇을 적으면 채워지는지 한 줄(빈 곳이 있을 때만)
+const hint = (what, example, tail) => `<p class="dg-hint">${PEN_ICO}<span>${what} <code>${esc(example)}</code> ${tail}</span></p>`;
+
+/* ④ 일간 타임라인 = 주간 시간표. 세로가 하루(위 아침 → 아래 밤), 가로가 요일.
+ * - 시각이 적힌 것만 시간표에 놓는다. 시각이 없는 기록은 아래 "시각 없음" 줄에 모은다.
+ * - 시작 시각과 운동 시간만 적혔으면 길이는 계산값이다: 아래 끝을 흐리게 그려 구분한다.
+ * - 새벽 4시 전 기록은 전날 밤으로 본다. 취침은 기상일 기록에 적히므로 전날 칸 아래에 그린다. */
+const LATE_TO = 4 * 60;
+const lateUp = m => (m < LATE_TO ? m + 1440 : m);
+const BANDS = [
+  { key: 'am', label: '아침', note: '10시 전', to: 600, ico: RISE_ICO },
+  { key: 'noon', label: '낮', note: '10–17시', to: 1020, ico: SUN_ICO },
+  { key: 'pm', label: '저녁', note: '17–21시', to: 1260, ico: DUSK_ICO },
+  { key: 'night', label: '밤', note: '21시 뒤', to: Infinity, ico: MOON_ICO },
+];
+const BOWL_ICO = '<svg class="cmp-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 11.5h17a8.5 8.5 0 0 1-17 0Z"/><path d="M8 20.5h8M9 8.5c0-1.5 1-1.5 1-3M13 8.5c0-1.5 1-1.5 1-3"/></svg>';
+const workName = i => (i.sport === 'other' && i.sub ? i.sub : LABEL[i.sport]);
+const workIcon = (sport, sub) => Cmp()?.sportIcon(sport, sub, { label: false }) ?? '';
+const ST_OFF = { planned: '예정', missed: '미실시', unconfirmed: '미확인', unrecorded: '미기록', changed: '변경', 'cand-done': '후보 수행' };
+
+// 하루 기록 → 시간표 조각. s·e는 분(자정 넘김은 1440을 더함), e가 null이면 길이를 모름
+function dayPieces(c) {
+  const out = [], loose = [];
+  c.d?.items.forEach(i => {
+    if (i.kind === 'meal') {
+      i.meals.filter(m => !m.missing && !m.skipped).forEach(m => (m.time != null ? out.push({ type: 'meal', s: lateUp(m.time), e: null, m }) : loose.push({ type: 'meal', m })));
+      return;
+    }
+    if (['sleep', 'weight'].includes(i.kind) || i.status === 'cand-skip' || i.status === 'rest') return;
+    const type = i.kind === 'workout' ? 'work' : i.kind === 'move' ? 'move' : 'pin';
+    if (i.start == null) { if (type !== 'pin') loose.push({ type, i }); return; }
+    const s = lateUp(i.start);
+    let e = null, calc = false;
+    if (i.end != null) { const len = (i.end - i.start + 1440) % 1440; if (len && len <= 12 * 60) e = s + len; }
+    else if (type === 'work' && i.minutes && DONE.has(i.status)) { e = s + i.minutes; calc = true; }
+    out.push({ type, s, e, calc, i });
+  });
+  return { timed: out.sort((a, b) => a.s - b.s), loose };
+}
+// 같은 시간대에 겹치는 막대는 나란히 나눈다(달력과 같은 방식). 몇 분 겹치는 것은 그대로 둔다
+function layLanes(list) {
+  const MIN = 40, SLACK = 8;
+  let group = [], end = -1;
+  const close = () => { const n = Math.max(0, ...group.map(x => x.lane)) + 1; const g = group; group.forEach(x => { x.of = n; x.group = g; }); group = []; end = -1; };
+  list.forEach(x => {
+    x.v = Math.max(x.e ?? 0, x.s + MIN);
+    if (group.length && x.s >= end - SLACK) close();
+    const used = new Set(group.filter(y => y.v - SLACK > x.s).map(y => y.lane));
+    x.lane = 0;
+    while (used.has(x.lane)) x.lane += 1;
+    group.push(x);
+    end = Math.max(end, x.v);
+  });
+  close();
+}
+const pieceTime = p => (p.s == null ? '시각 안 적힘' : `${hhmm(p.s % 1440)}${p.e != null && !p.calc ? `–${hhmm(p.e % 1440)}` : ''}`);
+// 말풍선에 넣을 글: 시각 · 이름(원문) · 덧붙임
+function pieceTip(c, p) {
+  if (p.type === 'meal') {
+    const foods = mealName(p.m);
+    return { head: `${pieceTime(p)} ${p.m.slot === '식사' ? '식사' : p.m.slot}`, body: foods, note: p.m.rating ? `평가 ${RATE_LABEL[p.m.rating]}` : '' };
+  }
+  const st = p.type === 'work' ? ST_OFF[p.i.status] : '';
+  return { head: `${pieceTime(p)} ${p.type === 'work' ? workName(p.i) : p.type === 'move' ? '이동' : ''}`.trim(), body: stripClock(p.i.text), note: [st, p.calc ? '끝 시각은 적힌 운동 시간으로 계산' : ''].filter(Boolean).join(' · ') };
+}
+function pieceHTML(c, p, span) {
+  const tip = pieceTip(c, p);
+  const attrs = `type="button" tabindex="-1" data-col="${c.idx}" data-head="${esc(tip.head)}" data-body="${esc(tip.body)}" data-note="${esc(tip.note)}" aria-label="${esc([`${c.wd}요일`, tip.head, tip.body, tip.note].filter(Boolean).join(' · '))}"`;
+  const t = p.s != null && span ? `--s:${p.s};--t:${((p.s - span.from) / (span.to - span.from)).toFixed(3)};` : '';
+  if (p.type === 'meal') return `<button ${attrs} class="tt-it is-meal${isNightSnack(p.m) ? ' is-night' : ''}" style="${t}--dx:${p.dx || 0}">${mealStamp(p.m)}</button>`;
+  if (p.type === 'pin') return `<button ${attrs} class="tt-it is-pin" style="${t}"><i></i></button>`;
+  const work = p.type === 'work';
+  const st = work ? p.i.status || 'none' : 'move';
+  const mark = st === 'missed' ? '<i class="tt-x" aria-hidden="true"></i>' : ['unconfirmed', 'unrecorded'].includes(st) ? '<i class="tt-q" aria-hidden="true">?</i>' : '';
+  const ico = work ? workIcon(p.i.sport, p.i.sub) : workIcon('commute', p.i.text);
+  const len = work && DONE.has(st) && p.i.minutes ? `<small class="tnum">${fmtMin(p.i.minutes)}</small>` : '';
+  const shape = `${p.s == null ? 'is-chip' : p.e == null ? 'is-point' : p.calc ? 'is-bar is-calc' : 'is-bar'}${p.wide ? ' is-wide' : ''}${p.of > 1 ? ' is-split' : ''}${p.e - p.s >= 80 ? ' is-tall' : ''}`;
+  return `<button ${attrs} class="tt-it ${shape} ${work ? `cmp-sp-${p.i.sport}` : 'is-move'} st-${st}" style="${t}${p.e != null ? `--e:${p.e};` : ''}--l:${p.lane || 0};--n:${p.of || 1}"><span class="tt-in">${ico}<span class="tt-lbl">${esc(work ? workName(p.i) : '이동')}${len}</span></span>${mark}</button>`;
 }
 
-/* ⑤ 식단: 요일 캐릭터(민트밥) 줄 → 하루 식탁 시계판(접시·간식·달 영역·운동 링) + 메뉴판 → 주간 패턴 히트맵·자주 먹은 것 TOP
- * - 반응 연출(접시 수·볼 빵빵·달)은 끼니·간식 횟수와 시각 같은 적힌 사실만 쓴다. 좋고 나쁨 판정 문구는 없다.
- * - 표정은 기록에 적힌 평가만 쓴다. 평가가 없으면 "평가 전"(회색·반투명 중립 얼굴), 끼니 자체가 없으면 "미기록"(점선 유령).
- * - 시각이 없으면 "시각 미확인". 보급 게이지는 시간당 g이 적혔거나, 탄수화물 g과 연결된 운동 시간이 모두 있을 때만(계산값 표시). */
+// 언제 운동했나: 완료 운동을 시간대별로 모은 배지 줄(시작 시각 기준)
+function whenBoard(list) {
+  const done = list.flatMap(({ timed, loose }) => [...timed, ...loose]).filter(p => p.type === 'work' && DONE.has(p.i.status));
+  if (!done.length) return '';
+  const order = p => SPORTS.indexOf(p.i.sport);
+  const cell = (key, label, note, ico, ps) => {
+    const names = SPORTS.map(s => { const n = ps.filter(p => p.i.sport === s).length; return n ? `${LABEL[s]} ${n}` : ''; }).filter(Boolean).join(', ');
+    return `<li class="tt-when is-${key}${ps.length ? '' : ' is-zero'}" aria-label="${esc(`${label}(${note}) 완료 운동 ${ps.length}번${names ? `: ${names}` : ''}`)}">
+      <span class="tt-when-ico">${ico}</span><b>${label}</b><strong class="tnum">${ps.length}<small>번</small></strong>
+      <span class="tt-when-bs" aria-hidden="true">${ps.sort((a, b) => order(a) - order(b)).map((p, k) => `<i style="--k:${k}">${badge(p.i.sport, p.i.sub, 'sm')}</i>`).join('')}</span></li>`;
+  };
+  let lo = 0;
+  const cells = BANDS.map(b => {
+    const ps = done.filter(p => p.s != null && p.s >= lo && p.s < b.to);
+    lo = b.to;
+    return b.key === 'night' && !ps.length ? '' : cell(b.key, b.label, b.note, b.ico, ps);
+  }).filter(Boolean);
+  const none = done.filter(p => p.s == null);
+  if (none.length) cells.push(cell('none', '시각 없음', '시각이 안 적힘', Cmp()?.icon('q') ?? '?', none));
+  return `<ul class="tt-whens is-n${cells.length}" aria-label="시간대별 완료 운동">${cells.join('')}</ul>`;
+}
+
+function dayLog(c, id) {
+  const kindIco = i => (i.kind === 'workout' ? badge(i.sport, i.sub, 'sm') : i.kind === 'move' ? badge('commute', i.text, 'sm') : `<span class="tt-k is-${i.kind}" aria-hidden="true">${i.kind === 'sleep' ? MOON_ICO : i.kind === 'meal' ? BOWL_ICO : i.kind === 'weight' ? wkIco('scale') : '<i></i>'}</span>`);
+  const row = i => {
+    const st = i.kind === 'workout' && i.status && i.status !== 'done' ? PA_LABEL[i.status] : '';
+    return `<li>${kindIco(i)}<span class="tt-log-t tnum">${i.start != null && i.kind !== 'meal' ? `${hhmm(i.start)}${i.end != null ? `–${hhmm(i.end)}` : ''}` : ''}</span><span>${esc(i.kind === 'sleep' || i.kind === 'meal' ? i.text : stripClock(i.text))}${st ? ` <em class="tt-log-st st-${i.status}">${st}</em>` : ''}</span></li>`;
+  };
+  const by = c.d.items.slice().sort((a, b) => (a.start ?? 1e4) - (b.start ?? 1e4));
+  return `<div class="dg-panel" id="${id}" hidden><h3>${esc(dayLong(c.d))} 기록</h3><ol class="tt-log">${by.map(row).join('')}</ol>${c.d.notes.length ? `<p class="tt-notes">${c.d.notes.map(esc).join('<br>')}</p>` : ''}</div>`;
+}
+
+function timetable(f, no) {
+  const days = f.cols.map(c => ({ c, ...dayPieces(c), sleep: sleepOfDay(c.d), bed: sleepOfDay(c.next).bed }));
+  const timed = days.flatMap(x => x.timed);
+  const bedAt = b => (b == null ? null : b >= 720 ? b : b + 1440);
+  const wakes = days.map(x => x.sleep.wake).filter(v => v != null), beds = days.map(x => bedAt(x.bed)).filter(v => v != null);
+  const hasGrid = timed.length + wakes.length + beds.length > 0;
+  // 세로 축: 적힌 시각이 모두 들어가게 정시로 맞춘다(기상 글자 자리만큼 위를 비움)
+  const lo = Math.min(6 * 60, ...timed.map(p => p.s), ...wakes.map(w => w - 45)), hi = Math.max(23 * 60, ...timed.map(p => (p.e ?? p.s + 30)), ...beds.map(b => b + 45));
+  const span = { from: Math.max(0, Math.floor(lo / 60) * 60), to: Math.ceil(hi / 60) * 60 };
+  const seen = new Set();
+  const body = days.map(({ c, timed: ps, sleep, bed }) => {
+    layLanes(ps.filter(p => p.type === 'work' || p.type === 'move'));
+    let last = -99, dx = 0;
+    ps.filter(p => p.type === 'meal').forEach(p => { dx = p.s - last < 45 ? (dx ? 0 : 1) : 0; p.dx = dx; last = p.s; });
+    ps.forEach(p => { if (p.type === 'work') { seen.add(p.i.status === 'missed' ? 'missed' : p.i.status === 'planned' ? 'planned' : 'done'); if (p.calc) seen.add('calc'); if (p.e == null && DONE.has(p.i.status)) seen.add('point'); } else seen.add(p.type); });
+    // 식사 스티커(지름 약 50분)와 높이가 겹치지 않는 막대는 칸 너비를 다 쓴다
+    const ms = ps.filter(p => p.type === 'meal');
+    const hit = p => ms.some(m => m.s + 27 > p.s && m.s - 27 < (p.e ?? p.s + 45));
+    ps.filter(p => p.group).forEach(p => { p.wide = !p.group.some(hit); });
+    const night = bedAt(bed);
+    // 좁은 화면에서 기상·취침 글자가 식사 스티커에 가리면 글자를 칸 안쪽으로 민다
+    const upWake = ms.some(m => m.s < sleep.wake + 27) ? ' is-away' : '', upBed = night != null && ms.some(m => m.s + 27 > night) ? ' is-away' : '';
+    if (sleep.wake != null || night != null) seen.add('sleep');
+    const zz = `${sleep.wake != null && sleep.wake > span.from ? `<div class="tt-sleep is-wake${upWake}" style="--s:${span.from};--e:${sleep.wake};--t:0" title="기상 ${hhmm(sleep.wake)}"><span class="tnum">${RISE_ICO}${hhmm(sleep.wake)}</span></div>` : ''}${night != null ? `<div class="tt-sleep is-bed${upBed}" style="--s:${night};--e:${span.to};--t:1" title="취침 ${hhmm(night % 1440)}(다음 날 기록에 적힌 값)"><span class="tnum">${MOON_ICO}${hhmm(night % 1440)}</span></div>` : ''}`;
+    return `<div class="tt-col${colCls(c)}" style="--at:${c.at}">${c.d ? zz + ps.map(p => pieceHTML(c, p, span)).join('') : `<span class="dg-none">${noneWord(c)}</span>`}</div>`;
+  }).join('');
+  const bands = [];
+  let at = span.from;
+  BANDS.forEach(b => { const to = Math.min(b.to, span.to); if (to > at) { bands.push(`<div class="tt-band is-${b.key}" style="--s:${at};--e:${to}"><span>${b.ico}<b>${b.label}</b></span></div>`); at = to; } });
+  const hours = [];
+  for (let t = Math.ceil(span.from / 180) * 180; t <= span.to; t += 180) hours.push(`<span style="--s:${t}">${(t / 60) % 24}<small>시</small></span>`);
+  const sub = c => {
+    if (!c.d) return '';
+    const ws = dayDone(c.d), min = ws.reduce((t, w) => t + (w.minutes || 0), 0);
+    return ws.length ? (min ? fmtMin(min) : `${ws.length}번`) : c.d.items.some(i => i.status === 'rest') ? '쉼' : '';
+  };
+  const say = c => { const ws = dayDone(c.d); return `완료 운동 ${ws.length}번, 기록 원문 펼치기`; };
+  const stat = list => { const ws = list.filter(c => c.d).flatMap(c => dayDone(c.d)); const min = ws.reduce((t, w) => t + (w.minutes || 0), 0); return ws.length ? `운동 ${ws.length}번${min ? ` · ${fmtMin(min)}` : ''}` : ''; };
+  const looseRow = days.some(x => x.loose.length) ? `<div class="tt-loose-name">${Cmp()?.icon('q') ?? ''}<span>시각<br>없음</span></div>${days.map(({ c, loose }) => {
+    const meals = loose.filter(p => p.type === 'meal').length;
+    return `<div class="tt-loose${colCls(c)}" style="--at:${c.at}">${loose.filter(p => p.type !== 'meal').map(p => pieceHTML(c, p)).join('')}${meals ? `<a class="tt-meals" href="#meal-records" aria-label="${c.wd}요일 시각 없는 식사 ${meals}번, 식단으로 이동" title="시각이 안 적힌 식사 ${meals}번">${BOWL_ICO}<b class="tnum">${meals}</b></a>` : ''}</div>`;
+  }).join('')}` : '';
+  const pid = c => `tl-day-${no}-${c.idx}`;
+  const LEG = [['done', '완료한 운동'], ['calc', '아래가 흐림 = 끝 시각은 계산값'], ['point', '둥근 칸 = 시작만 적힘'], ['planned', '예정'], ['missed', '미실시'], ['move', '이동'], ['meal', '식사'], ['pin', '도착·메모'], ['sleep', '잠']];
+  const legend = `<p class="tt-legend">${LEG.filter(([k]) => seen.has(k)).map(([k, l]) => `<span><i class="lg-${k}"></i>${l}</span>`).join('')}</p>`;
+  const untimed = days.flatMap(x => x.loose).filter(p => p.type === 'work').length;
+  return `${whenBoard(days)}
+    <div class="dg-week tt${hasGrid ? '' : ' no-grid'}" data-anim style="--cols:${f.tpl};--from:${span.from};--to:${span.to}" role="group" aria-label="요일별 시간표. 세로는 하루, 가로는 요일. 화살표 키로 칸을 옮길 수 있습니다.">
+      ${groupTags(f, stat)}${f.cols.map(c => dayHead(c, pid(c), sub(c), c.d ? say(c) : '')).join('')}
+      ${hasGrid ? `<div class="tt-bands" aria-hidden="true">${bands.join('')}</div><div class="tt-hours tnum" aria-hidden="true">${hours.join('')}</div>${body}<div class="tt-sweep" aria-hidden="true"></div>` : ''}
+      ${looseRow}
+      <div class="dg-tip" role="status" hidden></div>
+    </div>
+    ${hasGrid ? legend : ''}
+    ${untimed ? hint(`시각이 없는 운동 ${untimed}번 →`, '07:00–08:00 수영', '처럼 적으면 시간표에 놓여요.') : ''}
+    ${f.cols.filter(c => c.d).map(c => dayLog(c, pid(c))).join('')}`;
+}
+function timeline(model) {
+  if (!model.days.length) return section('daily-records', '', head('DAILY', '일간 타임라인', 'daily-records') + emptyState('날짜(예: 12월 6일)로 시작하는 기록이 들어오면 요일별 시간표를 그립니다.'));
+  const frames = weekFrames(model);
+  return section('daily-records', 'dg-section', `${head('DAILY', '일간 타임라인', 'daily-records', '<span class="dg-tapnote">요일을 누르면 기록 원문</span>')}
+    ${frames.map((f, k) => `${frames.length > 1 ? `<p class="tl-sub">${frameName(f)}</p>` : ''}${timetable(f, k)}`).join('')}`);
+}
+
+/* ⑤ 식단: 시각은 시간표가, 무엇을 먹었는지는 요일 식탁이 맡는다.
+ * - 좋았던 것·아쉬웠던 것은 기록에 적힌 평가만 쓴다. 평가가 없는 끼니는 어느 쪽에도 넣지 않는다.
+ * - 보급 게이지는 시간당 g이 적혔거나, 탄수화물 g과 연결된 운동 시간이 모두 있을 때만(계산값 표시). */
 const PRESET_NAME = '아침 기본';
 const PRESET_ITEMS = '고구마 1개·달걀 2개·사과 1개'; // docs/DESIGN.md 식사 절
 const MAIN_SLOTS = ['아침', '점심', '저녁'];
@@ -811,18 +970,6 @@ function photoFrame(m) {
   if (!m.photo || !/^https?:\/\//.test(m.photo)) return '';
   const thumb = photoThumb(m.photo);
   return `<a class="ml-photo${thumb ? ' has-thumb' : ''}" href="${esc(m.photo)}" target="_blank" rel="noopener noreferrer" aria-label="${esc(m.slot)} 사진 열기(새 창)">${CAMERA}${thumb ? `<img src="${esc(thumb)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">` : ''}</a>`;
-}
-
-function buddyHTML(m, state, opts = {}) {
-  const MB = window.MealBuddy;
-  if (!MB) return '';
-  const face = state === 'pending' ? 'okay' : state === 'skipped' ? 'none' : state; // 평가 전은 중립 얼굴을 회색·반투명으로 그린다
-  return MB.mealBuddySVG(face, {
-    size: opts.mini ? 'mini' : undefined,
-    topping: m?.preset && !opts.mini ? 'breakfast' : undefined,
-    props: m?.supply && !opts.mini && state !== 'none' ? m.props : undefined,
-    label: opts.label || `민트밥 ${RATE_LABEL[state]}${m ? ` · ${m.slot}` : ''}`,
-  });
 }
 
 // 보급 ↔ 운동 연결: 보급 시각이 운동 시간(앞뒤 30분) 안이면 그 운동, 아니면 그날 완료 운동이 하나뿐일 때만
@@ -856,15 +1003,6 @@ function dayMeals(day) {
   const order = s => MEAL_SLOTS.indexOf(s);
   return list.slice().sort((a, b) => order(a.slot) - order(b.slot) || (a.time ?? 1e4) - (b.time ?? 1e4));
 }
-function dayRep(ms) {
-  const real = ms.filter(m => !m.missing);
-  const rated = real.filter(m => m.rating);
-  if (!real.length) return { state: 'none', n: 0, avg: null };
-  if (!rated.length) return { state: 'pending', n: 0, avg: null };
-  const avg = rated.reduce((t, m) => t + RATE_SCORE[m.rating], 0) / rated.length;
-  return { state: BY_SCORE[Math.round(avg)], n: rated.length, avg };
-}
-
 /* 음식 스티커: 자주 나오는 음식은 간단한 SVG 스티커(24×24), 나머지는 첫 글자 배지.
  * 이름에서 낱말만 맞춰 고른다(양·열량·영양은 판단하지 않음). 앞에 있을수록 우선. */
 const FOOD_STICKERS = [
@@ -908,22 +1046,7 @@ function stickerHTML(food, cls = '') {
 const foodChips = foods => `<ul class="ml-chips">${foods.map((f, k) => `<li style="--r:${((k % 3) - 1) * 3}deg">${stickerHTML(f)}<span>${esc(f)}</span></li>`).join('')}</ul>`;
 const foodsOfMeal = m => (m.foods?.length ? m.foods : m.preset ? PRESET_ITEMS.split('·').map(s => s.trim()) : []);
 
-/* 하루 식탁 시계판: 0시가 위, 시계 방향. 끼니=접시, 간식=과자 접시, 21시 이후 간식·야식=달 영역, 보급=작은 병.
- * 바깥 링은 같은 날 완료 운동의 시작~끝(둘 다 적힌 경우만 호, 시작만 있으면 점). */
-const DIAL = { S: 320, C: 160, FACE: 122, MAIN: 74, SNACK: 100, RING: 138 };
 const NIGHT_FROM = 21 * 60, NIGHT_TO = 5 * 60;
-const angOf = min => (min / 1440) * 360 - 90;
-const polar = (r, deg) => [DIAL.C + r * Math.cos((deg * Math.PI) / 180), DIAL.C + r * Math.sin((deg * Math.PI) / 180)];
-function arcPath(r, fromMin, toMin) {
-  const a0 = angOf(fromMin), a1 = angOf(toMin < fromMin ? toMin + 1440 : toMin);
-  const [x0, y0] = polar(r, a0), [x1, y1] = polar(r, a1);
-  return `M${x0.toFixed(1)} ${y0.toFixed(1)}A${r} ${r} 0 ${a1 - a0 > 180 ? 1 : 0} 1 ${x1.toFixed(1)} ${y1.toFixed(1)}`;
-}
-function sectorPath(r0, r1, fromMin, toMin) {
-  const a0 = angOf(fromMin), a1 = angOf(toMin < fromMin ? toMin + 1440 : toMin), big = a1 - a0 > 180 ? 1 : 0;
-  const p = (r, a) => polar(r, a).map(v => v.toFixed(1)).join(' ');
-  return `M${p(r1, a0)}A${r1} ${r1} 0 ${big} 1 ${p(r1, a1)}L${p(r0, a1)}A${r0} ${r0} 0 ${big} 0 ${p(r0, a0)}Z`;
-}
 const isNightSnack = m => m.slot === '야식' || (m.slot === '간식' && m.time != null && (m.time >= NIGHT_FROM || m.time < NIGHT_TO));
 const doneWorkouts = day => day.items.filter(i => i.kind === 'workout' && SPORTS.includes(i.sport) && DONE.has(i.status) && i.start != null);
 // 운동 전후 간격(계산값): 끝난 시각이 적힌 운동 뒤, 또는 시작 전
@@ -938,84 +1061,6 @@ function gapNote(m, day) {
   if (before && before.start - (m.timeEnd ?? m.time) <= 240) out.push(`${LABEL[before.sport]} ${gap(before.start - (m.timeEnd ?? m.time))} 전`);
   return out.join(' · ');
 }
-function bubbleText(m, day) {
-  const foods = foodsOfMeal(m);
-  const time = m.time != null ? `${hhmm(m.time)}${m.timeEnd != null ? `–${hhmm(m.timeEnd)}` : ''}` : '시각 미확인';
-  const parts = [`${m.slot === '식사' ? '끼니 미확인' : m.slot} ${time}`, foods.length ? foods.join('·') : (m.missing ? '기록 없음' : '메뉴 미기록'),
-    m.preset ? PRESET_NAME : '', m.ctx || '', m.rating ? `평가 ${RATE_LABEL[m.rating]}` : '평가 전'];
-  const gap = gapNote(m, day);
-  return { head: parts[0], body: parts.slice(1).filter(Boolean).join(' · '), gap: gap ? `${gap}(계산)` : '' };
-}
-function dishSVG(m, x, y, k, day) {
-  const kind = m.supply ? 'fuel' : isNightSnack(m) ? 'night' : m.slot === '간식' ? 'snack' : 'main';
-  const r = kind === 'main' ? 19 : 12;
-  const food = foodsOfMeal(m)[0];
-  const s = food ? stickerOf(food) : null;
-  const sc = (r * 1.3) / 24;
-  const icon = s ? `<g transform="translate(${(-12 * sc).toFixed(2)} ${(-12 * sc).toFixed(2)}) scale(${sc.toFixed(3)})">${s.inner}</g>`
-    : `<text class="ml-dish-ch" y="${(r * 0.36).toFixed(1)}" style="font-size:${(r * 0.95).toFixed(1)}px">${esc([...(food || m.slot)][0])}</text>`;
-  const b = bubbleText(m, day);
-  return `<g class="ml-dish is-${kind}${m.rating ? ` rt-${m.rating}` : ''}" transform="translate(${x.toFixed(1)} ${y.toFixed(1)})" tabindex="0" role="button"
-    data-x="${x.toFixed(1)}" data-y="${y.toFixed(1)}" data-head="${esc(b.head)}" data-body="${esc(b.body)}" data-gap="${esc(b.gap)}" aria-label="${esc(`${b.head} · ${b.body}${b.gap ? ` · ${b.gap}` : ''}`)}">
-    <g class="ml-dish-in" style="--i:${k}"><circle r="${r + 3}" class="ml-dish-shadow"/><circle r="${r}" class="ml-dish-rim"/><circle r="${(r * 0.74).toFixed(1)}" class="ml-dish-well"/>${icon}</g></g>`;
-}
-function dialSVG(day, ms) {
-  const { S, C, FACE, MAIN, SNACK, RING } = DIAL;
-  let ticks = '';
-  for (let h = 0; h < 24; h++) {
-    const a = angOf(h * 60), big = h % 6 === 0;
-    const [x0, y0] = polar(FACE - (big ? 10 : 5), a), [x1, y1] = polar(FACE - 1, a);
-    ticks += `<path d="M${x0.toFixed(1)} ${y0.toFixed(1)}L${x1.toFixed(1)} ${y1.toFixed(1)}" class="ml-tick${big ? ' big' : ''}"/>`;
-    if (big) { const [tx, ty] = polar(FACE - 22, a); ticks += `<text x="${tx.toFixed(1)}" y="${(ty + 4).toFixed(1)}" class="ml-hour">${h}시</text>`; }
-  }
-  const ws = doneWorkouts(day);
-  const ring = `<circle cx="${C}" cy="${C}" r="${RING}" class="ml-ring-track"/>` + ws.map(w => (w.end != null
-    ? `<path d="${arcPath(RING, w.start, w.end)}" class="ml-ring-arc cmp-sp-${w.sport}"><title>${esc(`${LABEL[w.sport]} ${hhmm(w.start)}–${hhmm(w.end)}`)}</title></path>`
-    : (() => { const [x, y] = polar(RING, angOf(w.start)); return `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="5" class="ml-ring-dot cmp-sp-${w.sport}"><title>${esc(`${LABEL[w.sport]} ${hhmm(w.start)} 시작 · 끝 시각 미확인`)}</title></circle>`; })())).join('');
-  // 접시 배치: 시각 순, 같은 고리에서 너무 가까우면 안쪽으로 비켜 놓는다
-  const real = ms.filter(m => !m.missing);
-  const timed = real.filter(m => m.time != null).sort((a, b) => a.time - b.time);
-  const nightUntimed = real.filter(m => m.time == null && m.slot === '야식');
-  const placed = [];
-  let dishes = '';
-  [...timed, ...nightUntimed].forEach((m, k) => {
-    const main = !m.supply && !isNightSnack(m) && m.slot !== '간식';
-    const t = m.time ?? (24 * 60 - 20 + k * 12) % 1440; // 시각 없는 야식은 달 영역(0시 앞)에 모아 둔다
-    const a = angOf(t), minD = main ? 38 : 26;
-    const tries = main ? [MAIN, MAIN + 24, MAIN - 16] : [SNACK, SNACK - 22, SNACK + 4, MAIN - 6];
-    const r = tries.find(rr => !placed.some(p => Math.hypot(p[0] - polar(rr, a)[0], p[1] - polar(rr, a)[1]) < minD)) ?? tries[0];
-    const [x, y] = polar(r, a);
-    placed.push([x, y]);
-    dishes += dishSVG(m, x, y, k, day);
-  });
-  const [mx, my] = polar(SNACK + 4, angOf(1 * 60));
-  return `<svg viewBox="0 0 ${S} ${S}" class="ml-dial-svg" role="img" aria-label="${esc(dayLong(day))} 하루 식탁: 0시가 위, 시계 방향. 바깥 링은 운동 시간">
-    <circle cx="${C}" cy="${C}" r="${FACE}" class="ml-face"/>
-    <path d="${sectorPath(36, FACE, NIGHT_FROM, NIGHT_TO)}" class="ml-night"/>
-    <path transform="translate(${mx.toFixed(1)} ${my.toFixed(1)})" class="ml-moon" d="M1 -9a9 9 0 1 0 8 13.5A7.5 7.5 0 1 1 1 -9z"/>
-    <circle cx="${C}" cy="${C}" r="${FACE}" class="ml-face-rim"/>${ticks}${ring}${dishes}</svg>`;
-}
-// 요일 캐릭터 반응: 끼니 수만큼 접시, 간식 3번 이상이면 볼 빵빵, 야식이 있으면 달(적힌 사실만, 좋고 나쁨 판정 없음)
-function dayFacts(ms) {
-  const real = ms.filter(m => !m.missing);
-  return {
-    n: real.length,
-    mains: real.filter(m => MAIN_SLOTS.includes(m.slot) || m.slot === '식사').length,
-    snacks: real.filter(m => m.slot === '간식' || m.slot === '야식').length,
-    night: real.some(isNightSnack),
-    preset: ms.some(m => m.slot === '아침' && m.preset),
-  };
-}
-function buddyStage(ms, rep, opts = {}) {
-  const f = dayFacts(ms);
-  const plates = Array.from({ length: Math.min(f.mains, 4) }, (_, k) => `<i style="--k:${k}"></i>`).join('');
-  const crumbs = f.snacks >= 3 ? '<b class="ml-crumb c1"></b><b class="ml-crumb c2"></b><b class="ml-crumb c3"></b>' : '';
-  return `<span class="ml-stage${f.snacks >= 3 ? ' is-puffed' : ''}${rep.state === 'pending' ? ' is-pending' : ''}${opts.big ? ' is-big' : ''}">
-    <span class="ml-stage-buddy">${buddyHTML(null, rep.state, { mini: !opts.big, label: opts.label })}</span>${crumbs}
-    ${f.night ? '<span class="ml-stage-moon" title="야식·밤 간식 있음"></span>' : ''}${f.preset ? `<i class="ml-stage-sp">${SWEET_POTATO}</i>` : ''}
-    ${plates ? `<span class="ml-plates" aria-hidden="true">${plates}</span>` : ''}</span>`;
-}
-
 function menuRow(m, day) {
   const state = mealState(m);
   const time = m.time != null ? `${hhmm(m.time)}${m.timeEnd != null ? `–${hhmm(m.timeEnd)}` : ''}` : null;
@@ -1028,214 +1073,296 @@ function menuRow(m, day) {
     ${m.supply && !m.missing ? fuelBlock(m, day) : (m.gut ? `<p class="ml-meta">속 상태 “${esc(m.gut)}”</p>` : '')}
     ${photoFrame(m)}</li>`;
 }
-function dayPanel(d, i, ms, selected) {
-  const rep = dayRep(ms);
-  const f = dayFacts(ms);
-  const rows = [];
-  MEAL_SLOTS.forEach(s => {
-    const list = ms.filter(m => m.slot === s);
-    if (list.length) rows.push(...list.map(m => menuRow(m, d)));
-    else if (MAIN_SLOTS.includes(s)) rows.push(`<li class="ml-menu-row is-none is-empty"><p class="ml-menu-top"><b class="ml-name">${s}</b><span class="ml-leader" aria-hidden="true"></span><span class="ml-rate ml-rate--none">미기록</span></p></li>`);
+const foodKey = f => f.replace(/^식사\s+/, '').replace(/\s*\d+(?:\.\d+)?\s*(?:개|잔|컵|병|캔|봉지?|장|조각|그릇|ml|mL|g|kg|인분)?$/, '').trim() || f;
+/* ── 식단 화면: 맛 돌아보기(좋았던 것·아쉬웠던 것) → 한 주 식탁(요일 × 끼니) → 요일을 누르면 메뉴판 ── */
+const ROW_ETC = '간식·보급';
+const MEAL_ROWS = [...MAIN_SLOTS, ROW_ETC];
+const RATE_GROUP = { great: 'good', good: 'good', okay: 'okay', meh: 'bad', bad: 'bad' };
+// 평가 얼굴: 색과 함께 눈·입 모양으로도 구분한다
+const FACE = {
+  great: ['#159A6B', '<path d="M5.6 9.4c.5-1.5 2.3-1.5 2.8 0M11.6 9.4c.5-1.5 2.3-1.5 2.8 0"/><path d="M5.8 12c.7 3.6 7.7 3.6 8.4 0z" fill="#fff"/>'],
+  good: ['#3BB88A', '<path d="M7.2 8v.8M12.8 8v.8"/><path d="M6.4 12c1.4 2.3 5.8 2.3 7.2 0"/>'],
+  okay: ['#C99A1E', '<path d="M7.2 8v.8M12.8 8v.8M7 13h6"/>'],
+  meh: ['#E0714C', '<path d="M7.2 8.2v.8M12.8 8.2v.8"/><path d="M6.8 14c1.3-1.9 5.1-1.9 6.4 0"/>'],
+  bad: ['#C9372C', '<path d="M5.8 7.2l2.4 2M8.2 7.2l-2.4 2M11.8 7.2l2.4 2M14.2 7.2l-2.4 2M6.6 14.4c1.3-2.3 5.5-2.3 6.8 0"/>'],
+};
+const faceSVG = rate => `<svg class="mt-face" viewBox="0 0 20 20" role="img" aria-label="평가 ${RATE_LABEL[rate]}"><circle cx="10" cy="10" r="9.2" fill="${FACE[rate][0]}"/><g fill="none" stroke="#fff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${FACE[rate][1]}</g></svg>`;
+const isPresetFood = f => /고구마|달걀|계란|사과/.test(f);
+// 끼니 이름: 아침 기본(+더 먹은 것) → 적힌 음식 → 맥락(외식 등) → 메뉴 미기록
+function mealName(m) {
+  const foods = (m.foods ?? []).map(foodKey);
+  if (m.preset) { const more = foods.filter(f => !isPresetFood(f)); return more.length ? `${PRESET_NAME} + ${more.join('·')}` : PRESET_NAME; }
+  if (foods.length) return foods.join('·');
+  return m.ctx || (m.supply ? '보급' : '메뉴 미기록');
+}
+// 그림으로 놓을 음식(앞에서부터). 아침 기본은 고구마가 대표
+function mealStickers(m) {
+  if (m.preset) return ['고구마', ...(m.foods ?? []).filter(f => !isPresetFood(f)), '달걀', '사과'];
+  return m.foods?.length ? m.foods : [];
+}
+const ctxStamp = (m, cls) => `<span class="ml-stk is-ctx ${cls}" aria-hidden="true">${m.ctx && CTX_ICON[m.ctx] ? `<svg viewBox="0 0 16 16">${CTX_ICON[m.ctx]}</svg>` : BOWL_ICO}</span>`;
+const mealStamp = (m, cls = '') => { const food = mealStickers(m)[0]; return food ? stickerHTML(food, cls) : ctxStamp(m, cls); };
+function plate(m) {
+  const foods = mealStickers(m);
+  if (foods.length) return `<span class="mt-foods">${foods.slice(0, 2).map((x, k) => stickerHTML(x, k ? 'is-side' : 'is-main')).join('')}</span>`;
+  // 음식 이름이 없으면 맥락 아이콘(외식·집 등), 그것도 없으면 빈 그릇
+  return `<span class="mt-foods">${ctxStamp(m, 'is-main')}</span>`;
+}
+const mealTip = m => [`${m.slot === '식사' ? '끼니 미확인' : m.slot}${m.time != null ? ` ${hhmm(m.time)}` : ''}`, mealName(m), m.ctx && m.foods?.length ? m.ctx : '', m.rating ? `평가 ${RATE_LABEL[m.rating]}` : '평가 안 적힘'].filter(Boolean).join(' · ');
+
+function mealCell(c, row, k) {
+  const at = `--at:${c.at};--r:${k + 3};--k:${c.idx + k}`;
+  const list = dayMeals(c.d).filter(m => (row === ROW_ETC ? !MAIN_SLOTS.includes(m.slot) : m.slot === row));
+  const real = list.filter(m => !m.missing);
+  const say = `${c.wd}요일 ${row}`;
+  if (!real.length) {
+    // 간식·보급은 안 적혀 있으면 빈칸, 세 끼는 "기록 없음"(점선 ?). 오늘은 아직 안 먹었을 수 있어 물음표를 붙이지 않는다
+    if (row === ROW_ETC) return `<div class="mt-cell is-blank${colCls(c)}" style="${at}"></div>`;
+    return `<div class="mt-cell is-missing${colCls(c)}" style="${at}" role="img" aria-label="${say} ${c.when < 0 ? '기록 없음' : '아직 기록 없음'}"><span class="mt-empty">${c.when < 0 ? '?' : ''}</span></div>`;
+  }
+  if (row === ROW_ETC) {
+    return `<div class="mt-cell is-etc${colCls(c)}" style="${at}"><ul>${real.map(m => `<li class="${m.supply ? 'is-supply' : ''}" title="${esc(mealTip(m))}">${mealStamp(m, 'is-mini')}<span>${esc(mealName(m))}${m.slot === '식사' ? '<small>끼니 미확인</small>' : ''}</span>${m.rating ? faceSVG(m.rating) : isNightSnack(m) ? `<i class="mt-night" title="밤에 먹음">${MOON_ICO}</i>` : ''}</li>`).join('')}</ul></div>`;
+  }
+  // 한 칸에 두 번 먹었으면 평가가 모두 같은 쪽일 때만 칸 색을 칠한다
+  const tones = new Set(real.map(m => RATE_GROUP[m.rating])), tone = tones.size === 1 ? [...tones][0] : null;
+  const one = m => (m.skipped
+    ? `<div class="mt-meal is-skipped" title="${esc(`${m.slot} 안 먹음`)}"><span class="mt-empty is-skip"></span><span class="mt-name">안 먹음</span></div>`
+    : `<div class="mt-meal" title="${esc(mealTip(m))}"><span class="mt-plate">${plate(m)}${m.rating ? faceSVG(m.rating) : ''}</span><span class="mt-name">${esc(mealName(m))}</span></div>`);
+  return `<div class="mt-cell${tone ? ` is-${tone}` : ''}${colCls(c)}" style="${at}">${real.map(one).join('')}</div>`;
+}
+
+// 같은 메뉴끼리 묶어 센다(수량은 떼고 이름으로). 평가는 끼니에 적힌 것이므로 끼니 단위로 묶는다
+function mealGroups(list) {
+  const box = new Map();
+  list.forEach(({ c, m }) => {
+    const name = m.preset ? PRESET_NAME : mealName(m);
+    const label = !m.preset && !m.foods?.length ? `${m.ctx ? `${m.ctx} ` : ''}${m.slot}` : name;
+    const e = box.get(label) || box.set(label, { label, m, days: [], n: 0, great: 0, bad: 0, mark: new Map() }).get(label);
+    e.n += 1;
+    if (m.rating === 'great' || m.rating === 'bad') { e[m.rating] += 1; e.mark.set(c, m.rating); }
+    if (!e.days.includes(c)) e.days.push(c);
   });
-  const untimed = ms.filter(m => !m.missing && m.time == null && m.slot !== '야식');
-  const quip = [f.snacks >= 3 ? `간식·야식 ${f.snacks}번 — 볼이 빵빵!` : '', f.night ? '밤 간식은 달 아래에 모았어요' : ''].filter(Boolean).join(' · ');
-  return `<div class="ml-panel${selected ? ' is-in' : ''}${isWeekend(d) ? ' is-we' : ''}" id="meal-day-${i}" role="tabpanel" aria-label="${esc(dayLong(d))} 식탁"${selected ? '' : ' hidden'}>
-    <div class="ml-table">
-      <figure class="ml-dial">
-        ${dialSVG(d, ms)}
-        <div class="ml-dial-center">${buddyStage(ms, rep, { big: true, label: `민트밥 ${RATE_LABEL[rep.state]} · ${dayLong(d)}` })}<b>${esc(dayShort(d))}</b><small>${f.n}끼${f.snacks ? ` · 간식 ${f.snacks}` : ''}</small></div>
-        <div class="ml-bubble" role="status" hidden></div>
-        ${untimed.length ? `<figcaption class="ml-tray"><span>시각 미확인</span>${untimed.map(m => `<span class="ml-tray-dish" title="${esc(bubbleText(m, d).body)}">${stickerHTML(foodsOfMeal(m)[0] || m.slot)}${esc(m.slot)}</span>`).join('')}</figcaption>` : ''}
-      </figure>
-      <div class="ml-menu">
-        <header class="ml-menu-head"><b>${esc(dayLong(d))}${isWeekend(d) ? `<span class="ml-we-tag">${SUN_ICO}주말</span>` : ''}</b><span>${f.n}끼 · ${rep.n ? `평가 ${rep.n}건 평균 ${RATE_LABEL[rep.state]}(계산값)` : '평가 전'}</span>${quip ? `<em>${esc(quip)}</em>` : ''}</header>
-        <ol class="ml-menu-list">${rows.join('')}</ol>
+  return [...box.values()];
+}
+// 아주 좋음·나쁨은 그렇게 적은 요일에만 붙인다(다른 날까지 그런 것처럼 보이지 않게)
+const dayDots = e => `<span class="mr-days">${e.days.map(c => { const r = e.mark.get(c); return `<i class="${c.we ? 'is-we' : ''}${r ? ` is-${r}` : ''}">${c.wd}${r ? ` ${RATE_LABEL[r]}` : ''}</i>`; }).join('')}</span>`;
+function shelf(key, title, face, list, empty) {
+  const items = mealGroups(list).sort((a, b) => (key === 'bad' ? b.bad - a.bad : b.great - a.great) || b.n - a.n);
+  const MB = window.MealBuddy;
+  return `<section class="mr-shelf is-${key}" aria-label="${title}">
+    <header><span class="mr-buddy" aria-hidden="true">${MB ? MB.mealBuddySVG(face, { size: 'mini' }) : ''}</span><h3>${title}</h3><strong class="tnum">${list.length}<small>끼</small></strong></header>
+    ${items.length ? `<ul>${items.map((e, k) => `<li style="--k:${k}">${plate(e.m)}<span class="mr-name">${esc(e.label)}${e.n > 1 ? ` <b class="tnum">×${e.n}</b>` : ''}</span>
+      ${dayDots(e)}</li>`).join('')}</ul>` : `<p class="mr-none">${empty}</p>`}</section>`;
+}
+// 자주 먹은 것: 적힌 음식 이름을 센 것(같은 끼니 안 중복 제외). 좋았다는 뜻은 아니다
+function oftenEaten(all, min) {
+  const box = new Map();
+  const add = (key, label, food) => { const e = box.get(key) || box.set(key, { label, food, n: 0 }).get(key); e.n += 1; };
+  all.forEach(({ m }) => {
+    if (m.preset) add('preset', PRESET_NAME, '고구마');
+    new Set((m.foods ?? []).filter(f => !(m.preset && isPresetFood(f))).map(foodKey)).forEach(k => add(`t:${k}`, k, k));
+  });
+  const top = [...box.values()].filter(e => e.n >= min).sort((a, b) => b.n - a.n).slice(0, 8);
+  if (!top.length) return '';
+  return `<div class="mr-often"><h3>자주 먹은 것</h3><ul>${top.map((e, k) => `<li style="--k:${k}">${stickerHTML(e.food, 'is-main')}<span class="mr-name">${esc(e.label)}</span><b class="tnum">×${e.n}</b></li>`).join('')}</ul></div>`;
+}
+function tasteBoard(all) {
+  const of = g => all.filter(({ m }) => m.rating && RATE_GROUP[m.rating] === g);
+  const good = of('good'), okay = of('okay'), bad = of('bad'), rated = good.length + okay.length + bad.length, left = all.length - rated;
+  const ask = hint(left === all.length ? '아직 평가가 없어요 →' : `평가가 없는 끼니 ${left}번 →`, '점심 비빔밥 (좋음)', '처럼 괄호로 적으면 여기 모여요. 아주 좋음·좋음·보통·아쉬움·나쁨 중 하나면 됩니다.');
+  if (!rated) return `<div class="mr is-unrated" data-anim>${oftenEaten(all, 2)}${ask}</div>`;
+  const seg = [['good', '좋았음', good.length, 'good'], ['okay', '보통', okay.length, 'okay'], ['bad', '아쉬움', bad.length, 'meh'], ['none', '평가 안 적음', left, null]].filter(s => s[2]);
+  return `<div class="mr" data-anim>
+    <div class="mr-meter" role="img" aria-label="${all.length}끼 중 ${seg.map(s => `${s[1]} ${s[2]}`).join(', ')}">${seg.map(([k, l, n, face]) => `<span class="is-${k}" style="flex:${n} 1 0"><i></i><small>${face ? faceSVG(face) : ''}${l} <b class="tnum">${n}</b></small></span>`).join('')}</div>
+    <div class="mr-shelves">
+      ${shelf('good', '좋았어요', 'great', good, '좋음으로 적은 끼니가 없어요.')}
+      ${shelf('bad', '아쉬웠어요', 'meh', bad, '아쉬움·나쁨으로 적은 끼니가 없어요.')}
+      ${okay.length ? shelf('okay', '보통이었어요', 'okay', okay, '') : ''}
+    </div>
+    ${left ? ask : ''}</div>`;
+}
+
+function mealPanel(c, id) {
+  const ms = dayMeals(c.d);
+  const rows = MEAL_SLOTS.flatMap(s => {
+    const list = ms.filter(m => m.slot === s);
+    if (list.length) return list.map(m => menuRow(m, c.d));
+    return MAIN_SLOTS.includes(s) ? [`<li class="ml-menu-row is-none"><p class="ml-menu-top"><b class="ml-name">${s}</b><span class="ml-leader" aria-hidden="true"></span><span class="ml-rate ml-rate--none">${c.when < 0 ? '기록 없음' : '아직'}</span></p></li>`] : [];
+  });
+  return `<div class="dg-panel is-menu${c.we ? ' is-we' : ''}" id="${id}" hidden><h3>${esc(dayLong(c.d))} 메뉴판</h3><ol class="ml-menu-list">${rows.join('')}</ol></div>`;
+}
+function mealTable(f, no) {
+  const pid = c => `ml-day-${no}-${c.idx}`;
+  const count = list => { const n = list.filter(c => c.d).flatMap(c => dayMeals(c.d)).filter(m => !m.missing && !m.skipped).length; return n ? `${n}끼` : ''; };
+  const say = c => `${count([c]) || '식사 기록 없음'}, 메뉴판 펼치기`;
+  const names = MEAL_ROWS.map((s, k) => `<div class="mt-slot" style="--r:${k + 3}">${[RISE_ICO, SUN_ICO, DUSK_ICO, SWEET_POTATO][k]}<b>${s === ROW_ETC ? '간식<i>보급</i>' : s}</b></div>`).join('');
+  return `<div class="dg-week mt${f.wk ? '' : ' no-wk'}" data-anim style="--cols:${f.tpl}" role="group" aria-label="요일별 식탁">
+      ${groupTags(f, count)}${f.cols.map(c => dayHead(c, pid(c), '', c.d ? say(c) : '')).join('')}${names}
+      ${f.cols.map(c => (c.d ? MEAL_ROWS.map((s, k) => mealCell(c, s, k)).join('') : `<div class="mt-void${colCls(c)}" style="--at:${c.at}"><span class="dg-none">${noneWord(c)}</span></div>`)).join('')}
+    </div>
+    ${f.cols.filter(c => c.d).map(c => mealPanel(c, pid(c))).join('')}`;
+}
+function meals(model) {
+  const frames = weekFrames(model);
+  const all = frames.flatMap(f => f.cols.filter(c => c.d).flatMap(c => dayMeals(c.d).map(m => ({ c, m })))).filter(({ m }) => !m.missing && !m.skipped);
+  if (!all.length) return section('meal-records', 'dg-section', head('FUEL', '식단', 'meal-records') + emptyState('하루 기록에 "• 식사: 아침 07:10 아침 기본 (좋음), 점심 …" 줄이 들어오면 요일별 식탁과 좋았던 음식을 보여 줍니다.'));
+  const rated = all.filter(({ m }) => m.rating).length;
+  const missing = frames.some(f => f.cols.some(c => c.d && c.when < 0 && MAIN_SLOTS.some(s => !dayMeals(c.d).some(m => m.slot === s && !m.missing))));
+  return section('meal-records', 'dg-section', `${head('FUEL', '식단', 'meal-records', '<span class="dg-tapnote">요일을 누르면 메뉴판</span>')}
+    ${tasteBoard(all)}
+    ${frames.map((f, k) => `${frames.length > 1 ? `<p class="tl-sub">${frameName(f)}</p>` : ''}${mealTable(f, k)}`).join('')}
+    ${missing ? '<p class="tt-legend"><span><i class="lg-unknown">?</i>끼니 기록 없음</span></p>' : ''}
+    ${rated ? oftenEaten(all, 2) : ''}`);
+}
+
+/* ⑥ 수면·체중. 수면은 기상일 칸에 그린다(취침은 전날 밤이어도 기상일 기록에 적힌다).
+ * - 기둥 높이 = 실제 수면 시간. 없으면 취침~기상 간격(계산값)을 빗금 기둥으로 그려 실제 수면과 구분한다.
+ * - 부족 = 6시간 미만(docs/VISUAL_DATA.md 4.3), 제때 = 자정 전 취침(주간 점검과 같은 기준). */
+const SLEEP_SHORT = 360, SLEEP_FULL = 600;
+const onTime = bed => bed >= 18 * 60;
+function sleepOfDay(d) {
+  const s = (d?.items ?? []).filter(i => i.kind === 'sleep').reduce((acc, i) => ({
+    bed: acc.bed ?? i.sleep.bed, wake: acc.wake ?? i.sleep.wake, actualMin: acc.actualMin ?? i.sleep.actualMin,
+  }), { bed: null, wake: null, actualMin: null });
+  const gap = s.bed != null && s.wake != null ? (s.wake - s.bed + 1440) % 1440 : 0;
+  const span = gap && gap <= 16 * 60 ? gap : null;
+  const val = s.actualMin ?? span;
+  // 간격이 6시간 미만이면 실제 수면도 6시간 미만이다. 간격이 그보다 길면 실제 수면은 알 수 없다
+  return { ...s, span, val, calc: s.actualMin == null && span != null, short: val != null && val < SLEEP_SHORT, any: s.bed != null || s.wake != null || s.actualMin != null };
+}
+const splitDur = v => { const m = Math.round(v); return `<b>${Math.floor(m / 60)}<small>h</small></b><b>${String(m % 60).padStart(2, '0')}<small>m</small></b>`; };
+function sleepTiles(nights) {
+  const beds = nights.filter(n => n.s.bed != null), good = beds.filter(n => onTime(n.s.bed));
+  const actual = nights.filter(n => n.s.actualMin != null), wakes = nights.filter(n => n.s.wake != null);
+  const known = nights.filter(n => n.s.val != null), short = known.filter(n => n.s.short);
+  const avg = (list, get) => Math.round(list.reduce((t, n) => t + get(n), 0) / list.length);
+  const moons = nights.filter(n => n.c.when <= 0).map((n, k) => { const st = n.s.bed == null ? 'none' : onTime(n.s.bed) ? 'on' : 'late'; return `<i class="is-${st}" style="--k:${k}" title="${n.c.wd} ${st === 'none' ? '취침 시각 안 적힘' : `취침 ${hhmm(n.s.bed)}`}">${st === 'none' ? '' : MOON_ICO}</i>`; }).join('');
+  return `<ul class="sl-tiles">
+    <li class="sl-tile"><span>제때 잠든 밤 <small>자정 전</small></span><strong class="tnum">${beds.length ? `${good.length}<small>/${beds.length}밤</small>` : '–'}</strong><p class="sl-moons" aria-hidden="true">${moons}</p></li>
+    <li class="sl-tile"><span>평균 수면 <small>계산값</small></span><strong class="tnum">${actual.length ? fmtMin(avg(actual, n => n.s.actualMin)) : '–'}</strong><p><span>${actual.length ? `실제 수면 ${actual.length}일` : '실제 수면 시간이 없어요'}</span>${wakes.length ? `<span>평균 기상 ${hhmm(avg(wakes, n => n.s.wake))}</span>` : ''}</p></li>
+    <li class="sl-tile${short.length ? ' is-short' : ''}"><span>부족했던 날 <small>6시간 미만</small></span><strong class="tnum">${known.length ? (short.length ? short.map(n => n.c.wd).join('·') : '없음') : '–'}</strong><p>${short.length ? `<span>가장 짧은 날</span><span>${fmtMin(Math.min(...short.map(n => n.s.val)))}</span>` : `수면 시간이 적힌 ${known.length}일 중`}</p></li></ul>`;
+}
+function sleepChart(f) {
+  const nights = f.cols.map(c => ({ c, s: sleepOfDay(c.d) }));
+  const line = (h, label, cls = '') => `<div class="sl-line${cls}" style="--h:${h / 10}"><span>${label}</span></div>`;
+  const cols = nights.map(({ c, s }) => {
+    if (!c.d) return `<div class="sl-col${colCls(c)}" style="--at:${c.at}"><span class="dg-none">${noneWord(c)}</span></div>`;
+    const say = `${dayLong(c.d)} ${s.actualMin != null ? `실제 수면 ${fmtMin(s.actualMin)}` : s.span != null ? `취침부터 기상까지 ${fmtMin(s.span)}(계산값)` : '수면 시간 안 적힘'}${s.short ? ', 6시간 미만' : ''}, 취침 ${s.bed != null ? `${hhmm(s.bed)}${onTime(s.bed) ? '' : '(자정 넘김)'}` : '안 적힘'}, 기상 ${s.wake != null ? hhmm(s.wake) : '안 적힘'}`;
+    const bar = s.val != null
+      ? `<div class="sl-bar${s.short ? ' is-short' : ''}${s.calc ? ' is-calc' : ''}" style="--h:${Math.min(s.val / SLEEP_FULL, 1).toFixed(3)}"><i></i><span class="sl-num tnum">${splitDur(s.val)}</span></div>`
+      : `<div class="sl-bar is-unknown" style="--h:.6"><i></i><span class="sl-num">?</span></div>`;
+    const bed = s.bed != null ? `<span class="sl-t is-${onTime(s.bed) ? 'on' : 'late'} tnum">${MOON_ICO}${hhmm(s.bed)}</span>` : '<span class="sl-t is-none">–</span>';
+    const wake = s.wake != null ? `<span class="sl-t tnum">${hhmm(s.wake)}</span>` : '<span class="sl-t is-none">–</span>';
+    return `<div class="sl-col${colCls(c)}" style="--at:${c.at};--k:${c.idx}" role="img" aria-label="${esc(say)}" title="${esc(say)}">${bar}</div><div class="sl-cell" style="--at:${c.at};--r:4" aria-hidden="true">${bed}</div><div class="sl-cell" style="--at:${c.at};--r:5" aria-hidden="true">${wake}</div>`;
+  }).join('');
+  const past = nights.filter(n => n.c.d && n.c.when <= 0);
+  const noBed = past.filter(n => n.s.bed == null).length, noAct = past.filter(n => n.s.actualMin == null).length;
+  const calc = nights.some(n => n.s.calc), short = nights.some(n => n.s.short), early = nights.some(n => n.s.bed != null && onTime(n.s.bed)), late = nights.some(n => n.s.bed != null && !onTime(n.s.bed));
+  return `<div data-anim class="sl-wrap">${sleepTiles(nights)}
+    <div class="sl-night"><div class="sl-stars" aria-hidden="true">${[[2, 5], [15, 2], [28, 5], [41, 2], [54, 5], [66, 2], [88, 1.5], [97.5, 5]].map(([x, y], k) => `<i style="left:${x}%;top:${y}%;--k:${k}"></i>`).join('')}</div>
+      <div class="dg-week sl" style="--cols:${f.tpl}">
+        ${groupTags(f)}${f.cols.map(c => dayHead(c, null)).join('')}
+        <div class="sl-lines" aria-hidden="true">${line(9, '9h')}${line(6, '6h', ' is-goal')}${line(3, '3h')}</div>
+        ${cols}
+        <div class="sl-name" style="--r:4">취침</div><div class="sl-name" style="--r:5">기상</div>
       </div>
+      <p class="sl-legend"><span><i class="lg-sleep"></i>실제 수면</span>${short ? '<span><i class="lg-short"></i>6시간 미만</span>' : ''}${calc ? '<span><i class="lg-calc"></i>취침~기상 간격(계산값)</span>' : ''}${early ? `<span class="is-on">${MOON_ICO}자정 전 취침</span>` : ''}${late ? `<span class="is-late">${MOON_ICO}자정 넘김</span>` : ''}</p>
+    </div>
+    ${noBed || noAct ? hint([noBed ? `취침 시각이 없는 날 ${noBed}일` : '', noAct ? `실제 수면이 없는 날 ${noAct}일` : ''].filter(Boolean).join(', ') + ' →', [noBed ? '취침 23:20' : '', noAct ? '수면 6시간 40분' : ''].filter(Boolean).join(' · '), '처럼 적으면 채워져요.') : ''}</div>`;
+}
+// 체중: 측정한 날만 점으로 놓고, 점 사이는 이어 주기만 한다(안 잰 날 값은 만들지 않음)
+function weightChart(f) {
+  const pts = f.cols.map(c => ({ c, kg: c.d?.items.find(i => i.kind === 'weight' && i.kg != null)?.kg ?? null }));
+  const vals = pts.filter(p => p.kg != null).map(p => p.kg);
+  if (!vals.length) return `<div class="wt-wait">${wkIco('scale')}<span><b>체중</b> 아직 없음</span><code>체중 70.0kg</code></div>`;
+  const mid = (Math.min(...vals) + Math.max(...vals)) / 2, half = Math.max((Math.max(...vals) - Math.min(...vals)) / 2, 0.4);
+  const avg = vals.reduce((t, v) => t + v, 0) / vals.length;
+  return `<div class="wt" data-anim><header><h3>${wkIco('scale')}체중</h3><p><b class="tnum">${avg.toFixed(1)}</b>kg 평균(계산값) · 측정 ${vals.length}번</p></header>
+    <div class="dg-week wt-grid" style="--cols:${f.tpl}">
+      <svg class="wt-line" aria-hidden="true"><polyline points=""/></svg>
+      ${pts.map(({ c, kg }) => `<div class="wt-col${colCls(c)}" style="--at:${c.at};--k:${c.idx}"${kg != null ? ` role="img" aria-label="${c.wd}요일 체중 ${kg}kg"` : ''}>${kg != null ? `<span class="wt-pt" style="--y:${((kg - mid) / half).toFixed(3)}"><b class="tnum">${kg.toFixed(1)}</b><i></i></span>` : ''}</div>`).join('')}
+      ${pts.map(({ c }) => `<span class="wt-day${colCls(c)}" style="--at:${c.at}" aria-hidden="true">${c.wd}</span>`).join('')}
     </div></div>`;
 }
-
-// 평일 vs 주말: 식사가 적힌 날만 평균한 계산값. 하루 평균 끼니·간식, 식사 시간대(첫 끼~마지막 끼 평균), 아침 기본 비율
-function mealStats(list) {
-  const days = list.filter(x => x.ms.some(m => !m.missing));
-  if (!days.length) return null;
-  const late = m => (m < NIGHT_TO ? m + 24 * 60 : m);
-  const timed = days.map(x => x.ms.filter(m => !m.missing && m.time != null && !m.supply).map(m => late(m.time))).filter(t => t.length);
-  const avg = a => a.reduce((t, v) => t + v, 0) / a.length;
-  return {
-    days: days.length,
-    meals: avg(days.map(x => x.ms.filter(m => !m.missing).length)),
-    snacks: avg(days.map(x => x.ms.filter(m => !m.missing && (m.slot === '간식' || m.slot === '야식')).length)),
-    first: timed.length ? Math.round(avg(timed.map(t => Math.min(...t)))) : null,
-    last: timed.length ? Math.round(avg(timed.map(t => Math.max(...t)))) : null,
-    timedDays: timed.length,
-    preset: days.filter(x => x.ms.some(m => m.slot === '아침' && m.preset)).length,
-  };
-}
-function mealCompare(wkDays, weDays) {
-  const a = mealStats(wkDays), b = mealStats(weDays);
-  if (!a && !b) return '';
-  const one = v => (Math.round(v * 10) / 10).toString();
-  const bar = (key, label, va, vb, max, fmt) => `<li class="ml-cmp-row"><span class="ml-cmp-k">${label}</span>
-    <span class="ml-cmp-bars">${[['wd', va], ['we', vb]].map(([g, v]) => `<span class="ml-cmp-bar is-${g}${v == null ? ' is-none' : ''}"><i style="--p:${v == null ? 0 : Math.min(v / max, 1).toFixed(3)}"></i><b class="tnum">${v == null ? '기록 대기' : fmt(v)}</b></span>`).join('')}</span></li>`;
-  const maxMeals = Math.max(a?.meals || 0, b?.meals || 0, 3), maxSnacks = Math.max(a?.snacks || 0, b?.snacks || 0, 2);
-  // 식사 시간대: 05시~다음 날 02시 축 위에 첫 끼→마지막 끼 평균 막대
-  const F = 5 * 60, T = 26 * 60, pos = m => ((m - F) / (T - F) * 100).toFixed(1);
-  const lane = (g, st, label) => `<div class="ml-cmp-lane is-${g}"><span class="ml-cmp-lab">${label}</span><span class="ml-cmp-track">${st && st.first != null
-    ? `<i class="ml-cmp-span" style="left:${pos(st.first)}%;width:${Math.max(Number(pos(st.last)) - Number(pos(st.first)), 1.5)}%"></i><b class="ml-cmp-t is-a tnum" style="left:${pos(st.first)}%">${hhmm(st.first)}</b><b class="ml-cmp-t is-b tnum" style="left:${pos(st.last)}%">${hhmm(st.last)}</b>`
-    : '<span class="ml-cmp-wait">시각 기록 대기</span>'}</span></div>`;
-  const ticks = [6, 12, 18, 24].map(h => `<span style="left:${pos(h * 60)}%">${String(h % 24).padStart(2, '0')}시</span>`).join('');
-  const pct = st => (st ? `${st.preset}/${st.days}일` : '기록 대기');
-  return `<div class="ml-cmp"><p class="tl-sub">평일 vs 주말</p>
-    <div class="ml-cmp-grid">
-      <div class="ml-cmp-when"><p class="ml-cmp-cap">식사 시간대 <small>시각이 적힌 첫 끼 → 마지막 끼, 평균</small></p>
-        ${lane('wd', a, `${WEEK_ICO}평일`)}${lane('we', b, `${SUN_ICO}주말`)}
-        <div class="ml-cmp-axis" aria-hidden="true">${ticks}</div></div>
-      <ul class="ml-cmp-list">
-        ${bar('meals', '하루 끼니', a?.meals ?? null, b?.meals ?? null, maxMeals, v => `${one(v)}끼`)}
-        ${bar('snacks', '간식·야식', a?.snacks ?? null, b?.snacks ?? null, maxSnacks, v => `${one(v)}번`)}
-        <li class="ml-cmp-row is-preset"><span class="ml-cmp-k">${SWEET_POTATO}${PRESET_NAME}</span><span class="ml-cmp-pair"><span class="is-wd">평일 <b class="tnum">${pct(a)}</b></span><span class="is-we">주말 <b class="tnum">${pct(b)}</b></span></span></li>
-      </ul>
-    </div>
-    <p class="ml-hm-legend ml-cmp-legend"><span><i class="ml-cmp-dot is-wd"></i>평일</span><span><i class="ml-cmp-dot is-we"></i>주말</span><span class="ml-cmp-note">식사가 적힌 날만 평균한 계산값(평일 ${a ? a.days : 0}일 · 주말 ${b ? b.days : 0}일). 시각이 없는 끼니와 보급은 시간대에서 뺐습니다.</span></p></div>`;
-}
-
-// 주간 패턴: 요일 × 끼니 칸. 적힌 끼니 수만큼 진하게, '미기록'이라 적힌 칸은 빗금, 아침 기본은 고구마 스티커
-function heatmap(perDay) {
-  const cols = ['아침', '점심', '저녁', '간식', '야식'];
-  if (perDay.some(x => x.ms.some(m => m.slot === '보급'))) cols.push('보급');
-  const head = `<span></span>${cols.map(c => `<b>${c}</b>`).join('')}`;
-  const firstWe = perDay.findIndex(x => isWeekend(x.d));
-  const rows = perDay.map(({ d, ms }, k) => `${k === firstWe && k > 0 ? `<span class="ml-hm-sep" style="grid-column:1/-1">${SUN_ICO}주말</span>` : ''}<b class="ml-hm-day${isWeekend(d) ? ' is-we' : ''}">${esc(dayShort(d))}</b>${cols.map(c => {
-    const list = ms.filter(m => m.slot === c);
-    const n = list.filter(m => !m.missing).length;
-    const miss = !n && list.some(m => m.missing);
-    const preset = c === '아침' && list.some(m => m.preset);
-    const tip = `${dayLong(d)} ${c}: ${n ? `${n}번` : miss ? '미기록' : '없음'}${preset ? ` · ${PRESET_NAME}` : ''}`;
-    return `<span class="ml-hm-cell lv${Math.min(n, 3)}${miss ? ' is-missing' : ''}" title="${esc(tip)}" aria-label="${esc(tip)}">${preset ? SWEET_POTATO : n > 1 ? `<i class="tnum">${n}</i>` : ''}</span>`;
-  }).join('')}`).join('');
-  return `<div class="ml-heat"><p class="tl-sub">주간 패턴</p><div class="ml-hm" style="--cols:${cols.length}" role="group" aria-label="요일별 끼니 기록">${head}${rows}</div>
-    <p class="ml-hm-legend"><i class="lv1"></i>1번 <i class="lv2"></i>2번 <i class="lv3"></i>3번+ <i class="is-missing"></i>미기록 ${SWEET_POTATO}${PRESET_NAME}</p></div>`;
-}
-// 자주 먹은 것 TOP: 적힌 음식 이름에서 수량(2개·500ml 등)만 떼고 같은 이름끼리 센다(같은 끼니 안 중복 제외)
-const foodKey = f => f.replace(/\s*\d+(?:\.\d+)?\s*(?:개|잔|컵|병|캔|봉지?|장|조각|그릇|ml|mL|g|kg|인분)?$/, '').trim() || f;
-function topBoard(all) {
-  const box = new Map();
-  all.forEach(m => {
-    if (m.preset && !m.foods?.length) { const e = box.get('preset') || { label: PRESET_NAME, food: '고구마', n: 0 }; e.n++; box.set('preset', e); return; }
-    new Set((m.foods || []).map(foodKey)).forEach(k => {
-      const e = box.get(`t:${k}`) || { label: k, food: k, n: 0 };
-      e.n++;
-      box.set(`t:${k}`, e);
-    });
-  });
-  const top = [...box.values()].sort((a, b) => b.n - a.n).slice(0, 8);
-  if (!top.length) return '';
-  return `<div class="ml-topboard"><p class="tl-sub">자주 먹은 것 TOP</p><ol class="ml-board">${top.map((e, k) => `<li style="--r:${[-6, 4, -2, 7, -4, 2, -7, 5][k]}deg;--s:${(1 + Math.min(e.n - 1, 4) * 0.08).toFixed(2)}">
-    ${stickerHTML(e.food, 'is-big')}<span class="ml-board-name">${esc(e.label)}</span><b class="tnum">×${e.n}</b></li>`).join('')}</ol>
-    <p class="ml-hm-legend">적힌 음식 이름을 센 것(같은 끼니 안 중복 제외). 양·열량은 보지 않습니다.</p></div>`;
-}
-
-function meals(model) {
-  const perDay = model.days.map((d, i) => ({ d, i, ms: dayMeals(d) }));
-  const withMeals = perDay.filter(x => x.ms.length);
-  if (!withMeals.length) return section('meal-records', 'ml-section', head('FUEL', '식단', 'meal-records') + emptyState('하루 기록에 "• 식사: 아침 07:10 아침 기본, 점심 …" 줄이 들어오면 하루 식탁(시계판)과 주간 패턴을 보여 줍니다.'));
-  const all = withMeals.flatMap(x => x.ms).filter(m => !m.missing);
-  const rated = all.filter(m => m.rating);
-  const snacks = all.filter(m => m.slot === '간식' || m.slot === '야식');
-  const photos = all.filter(m => m.photo);
-  const presetDays = perDay.filter(x => x.ms.some(m => m.slot === '아침' && m.preset));
-  const sel = withMeals[withMeals.length - 1].i; // 기본은 기록이 있는 마지막 날
-
-  // 요일 캐릭터 줄 = 날짜 고르기
-  const castBtn = ({ d, i, ms }) => {
-    const rep = dayRep(ms);
-    const f = dayFacts(ms);
-    const tip = `${dayLong(d)} · ${f.n}끼${f.snacks ? ` · 간식·야식 ${f.snacks}` : ''} · ${rep.n ? `평가 평균 ${RATE_LABEL[rep.state]}(계산값)` : RATE_LABEL[rep.state]}`;
-    return `<button type="button" role="tab" class="ml-cast-btn" aria-selected="${i === sel}" aria-controls="meal-day-${i}" data-day="${i}" title="${esc(tip)}"${f.n ? '' : ' disabled'}>
-      ${buddyStage(ms, rep, { label: tip })}<b>${esc(dayShort(d))}</b><small>${f.n ? `${f.n}끼` : '–'}</small></button>`;
-  };
-  const wkDays = perDay.filter(x => !isWeekend(x.d)), weDays = perDay.filter(x => isWeekend(x.d));
-  const castGroup = (key, label, list) => `<div class="ml-cast-grp ml-cast-grp--${key}" role="none" style="flex:${Math.max(list.length, 1.6)} 1 0">
-    <span class="ml-cast-lab" aria-hidden="true">${key === 'weekend' ? SUN_ICO : WEEK_ICO}${label}</span>
-    <div class="ml-cast-row" role="none">${list.length ? list.map(castBtn).join('') : '<span class="ml-cast-wait">토·일 기록 대기</span>'}</div></div>`;
-  const tabs = `<div class="ml-cast" role="tablist" aria-label="요일별 식탁 고르기">${wkDays.length ? castGroup('weekday', '평일', wkDays) : ''}${castGroup('weekend', '주말', weDays)}</div>`;
-
-  const facts = `<ul class="ml-facts">
-    <li><b class="tnum">${all.length}</b>끼 기록</li><li><b class="tnum">${rated.length}</b>/${all.length} 평가 적힘</li>
-    <li><b class="tnum">${snacks.length}</b>간식·야식</li><li>${SWEET_POTATO}<b class="tnum">${presetDays.length}</b>/${model.days.length}일 ${PRESET_NAME}</li>
-    ${photos.length ? `<li><b class="tnum">${photos.length}</b>사진 링크</li>` : ''}</ul>`;
-
-  const note = rated.length
-    ? '표정은 기록에 적힌 평가 그대로, 하루 대표 표정은 평가가 적힌 끼니만 평균한 계산값입니다.'
-    : '평가 단계가 적혀 있지 않아 민트밥은 "평가 전"(회색·반투명) 표정으로 둡니다.';
-  return section('meal-records', 'ml-section', `${head('FUEL', '식단', 'meal-records', `<span class="chip">${all.length}끼 · 평가 ${rated.length}</span>`)}
-    ${tabs}${facts}
-    <div class="ml-panels">${withMeals.map(({ d, i, ms }) => dayPanel(d, i, ms, i === sel)).join('')}</div>
-    ${mealCompare(wkDays, weDays)}
-    <div class="ml-week-grid">${heatmap(perDay)}${topBoard(all)}</div>
-    <p class="summary">${note} 시계판은 0시가 위이고, 바깥 링은 같은 날 완료 운동(시작·끝 시각이 적힌 것만 호)입니다. 운동 전후 간격은 적힌 시각으로 계산했습니다. 보급 게이지는 시간당 탄수화물이 적혔거나 연결된 운동 시간으로 나눌 수 있을 때만 그립니다.</p>`);
-}
-
-// 식단: 요일 고르기(접시가 차례로 놓임), 접시 말풍선(마우스 올림·포커스·탭)
-function bindMeals(root) {
-  const sec = root.querySelector('.ml-section');
-  if (!sec) return;
-  sec.querySelectorAll('.ml-cast-btn').forEach(btn => btn.addEventListener('click', () => {
-    const panel = sec.querySelector(`#${btn.getAttribute('aria-controls')}`);
-    if (!panel || btn.getAttribute('aria-selected') === 'true') return;
-    sec.querySelectorAll('.ml-cast-btn').forEach(b => b.setAttribute('aria-selected', String(b === btn)));
-    sec.querySelectorAll('.ml-panel').forEach(p => { p.hidden = p !== panel; p.classList.remove('is-in'); });
-    void panel.offsetWidth; // 접시 놓이는 효과를 다시 시작
-    panel.classList.add('is-in');
-  }));
-  const show = dish => {
-    const dial = dish.closest('.ml-dial'), bub = dial.querySelector('.ml-bubble');
-    bub.innerHTML = `<b>${esc(dish.dataset.head)}</b><span>${esc(dish.dataset.body)}</span>${dish.dataset.gap ? `<small>${esc(dish.dataset.gap)}</small>` : ''}`;
-    bub.style.left = `${(dish.dataset.x / DIAL.S) * 100}%`;
-    bub.style.top = `${(dish.dataset.y / DIAL.S) * 100}%`;
-    bub.classList.toggle('is-below', dish.dataset.y < DIAL.C - 30);
-    bub.hidden = false;
-    dial.querySelectorAll('.ml-dish.is-active').forEach(x => x.classList.remove('is-active'));
-    dish.classList.add('is-active');
-  };
-  const hide = dial => { const bub = dial.querySelector('.ml-bubble'); if (bub) bub.hidden = true; dial.querySelectorAll('.ml-dish.is-active').forEach(x => x.classList.remove('is-active')); };
-  sec.querySelectorAll('.ml-dial').forEach(dial => {
-    dial.addEventListener('pointerover', e => { const d = e.target.closest('.ml-dish'); if (d && e.pointerType === 'mouse') show(d); });
-    dial.addEventListener('pointerleave', e => { if (e.pointerType === 'mouse') hide(dial); });
-    dial.addEventListener('click', e => { const d = e.target.closest('.ml-dish'); if (d) show(d); else hide(dial); });
-    dial.addEventListener('focusin', e => { const d = e.target.closest('.ml-dish'); if (d) show(d); });
-    dial.addEventListener('focusout', () => hide(dial));
-    dial.addEventListener('keydown', e => { if (e.key === 'Escape') hide(dial); });
-  });
-}
-
-/* ⑥ 수면 밴드·체중 */
-function recoveryData(model) {
-  const sleepRows = model.days.map(d => {
-    const s = d.items.filter(i => i.kind === 'sleep').reduce((acc, i) => ({
-      bed: acc.bed ?? i.sleep.bed, wake: acc.wake ?? i.sleep.wake, actualMin: acc.actualMin ?? i.sleep.actualMin,
-    }), { bed: null, wake: null, actualMin: null });
-    return { day: dayShort(d), start: s.bed != null ? hhmm(s.bed) : null, wake: s.wake != null ? hhmm(s.wake) : null, actualMin: s.actualMin, any: s.bed != null || s.wake != null || s.actualMin != null };
-  });
-  const weights = model.days.map(d => ({ label: dayShort(d), value: d.items.find(i => i.kind === 'weight' && i.kg != null)?.kg ?? null }));
-  return { sleepRows, weights };
-}
 function recovery(model) {
-  const { sleepRows, weights } = recoveryData(model);
-  const hasSleep = sleepRows.some(r => r.any);
-  const hasWeight = weights.some(w => w.value != null);
-  if (!hasSleep && !hasWeight) return section('recovery-records', '', head('RECOVERY', '수면·체중', 'recovery-records') + emptyState('취침·기상 시각, 실제 수면 시간, 체중(kg)이 적히면 수면 밴드와 체중 추세를 그립니다.'));
-  const actual = sleepRows.filter(r => r.actualMin != null);
-  const wakes = sleepRows.filter(r => r.wake);
-  const avgWake = wakes.length ? hhmm(Math.round(wakes.reduce((t, r) => t + toMin(...r.wake.split(':')), 0) / wakes.length)) : null;
-  const ws = weights.filter(w => w.value != null);
-  return section('recovery-records', '', `${head('RECOVERY', '수면·체중', 'recovery-records', '<span class="chip chip-sleep">기상일 기준</span>')}
-    <div class="rc-grid">
-      <div class="rc-sleep"><p class="tl-sub">수면 밴드</p>${hasSleep ? '<div data-sleep="1"></div>' : emptyState('취침·기상 시각이 적히면 수면 밴드를 그립니다.')}
-        <div class="metrics rc-metrics"><div class="metric"><span>평균 실제 수면</span><strong class="tnum">${actual.length ? dur(Math.round(actual.reduce((t, r) => t + r.actualMin, 0) / actual.length)) : '–'}</strong><small>${actual.length}일 자료</small></div>
-        <div class="metric"><span>평균 기상</span><strong class="tnum">${avgWake ?? '미확인'}</strong><small>${wakes.length}일 자료</small></div></div></div>
-      <div class="rc-weight"><p class="tl-sub">체중</p>${hasWeight ? `<div data-spark="1"></div><div class="metrics rc-metrics"><div class="metric"><span>평균 체중</span><strong class="tnum">${(ws.reduce((t, w) => t + w.value, 0) / ws.length).toFixed(1)}<small class="u">kg</small></strong><small>측정 ${ws.length}회</small></div></div>` : emptyState('체중(kg)이 적히면 측정한 날만 점으로 잇습니다.')}</div>
-    </div>`);
+  const has = (k, ok) => model.days.some(d => d.items.some(i => i.kind === k && ok(i)));
+  const hasSleep = model.days.some(d => sleepOfDay(d).any), hasWeight = has('weight', i => i.kg != null);
+  if (!hasSleep && !hasWeight) return section('recovery-records', '', head('RECOVERY', '수면·체중', 'recovery-records') + emptyState('"• 기상 06:10 · 취침 23:20 · 수면 6시간 30분", "• 체중 70.0kg"처럼 적으면 요일별 수면 기둥과 체중을 그립니다.'));
+  const frames = weekFrames(model);
+  return section('recovery-records', 'dg-section', `${head('RECOVERY', '수면·체중', 'recovery-records', '<span class="chip chip-sleep">일어난 날 기준</span>')}
+    ${frames.map(f => `${frames.length > 1 ? `<p class="tl-sub">${frameName(f)}</p>` : ''}${hasSleep ? sleepChart(f) : ''}${weightChart(f)}`).join('')}
+    ${hasSleep ? '' : hint('수면 기록이 없어요 →', '기상 06:10 · 취침 23:20 · 수면 6시간 30분', '처럼 적으면 수면 기둥을 그려요.')}`);
+}
+
+/* 요일 기둥 공통 동작: 요일 펼침(한 구역에 하나), 시간표 말풍선(마우스·탭·화살표 키), 들어올 때 한 번 재생 */
+function bindWeeks(root) {
+  root.querySelectorAll('.dg-section').forEach(sec => {
+    const heads = [...sec.querySelectorAll('.dg-day[aria-controls]')];
+    const panelOf = b => sec.querySelector(`#${b.getAttribute('aria-controls')}`);
+    heads.forEach(btn => btn.addEventListener('click', () => {
+      const open = btn.getAttribute('aria-expanded') !== 'true';
+      heads.forEach(b => { b.setAttribute('aria-expanded', String(open && b === btn)); panelOf(b).hidden = !(open && b === btn); });
+      if (open && panelOf(btn).getBoundingClientRect().bottom > innerHeight) panelOf(btn).scrollIntoView({ block: 'nearest', behavior: reducedMotion() ? 'auto' : 'smooth' });
+    }));
+  });
+  root.querySelectorAll('.tt').forEach(bindTimetable);
+  root.querySelectorAll('.wt-grid').forEach(bindWeightLine);
+  // 화면에 들어오면 한 번 재생. 움직임 줄이기면 처음부터 최종 모습
+  const anims = root.querySelectorAll('[data-anim]');
+  if (reducedMotion() || !('IntersectionObserver' in window)) return;
+  const io = new IntersectionObserver(list => list.forEach(e => { if (e.isIntersecting) { io.unobserve(e.target); e.target.classList.add('is-play'); } }), { rootMargin: '0px 0px -15% 0px' });
+  anims.forEach(el => { el.classList.add('is-armed'); io.observe(el); });
+}
+function bindTimetable(tt) {
+  const tip = tt.querySelector('.dg-tip'), items = [...tt.querySelectorAll('.tt-it')];
+  if (!items.length) return;
+  const show = it => {
+    tip.innerHTML = `<b>${esc(it.dataset.head)}</b>${it.dataset.body ? `<span>${esc(it.dataset.body)}</span>` : ''}${it.dataset.note ? `<small>${esc(it.dataset.note)}</small>` : ''}`;
+    tip.hidden = false;
+    const box = tt.getBoundingClientRect(), r = it.getBoundingClientRect(), w = tip.offsetWidth, h = tip.offsetHeight;
+    const mid = r.left - box.left + r.width / 2, left = Math.max(0, Math.min(box.width - w, mid - w / 2));
+    const above = r.top - box.top - h - 8, below = r.bottom - box.top + 8;
+    tip.classList.toggle('is-below', r.top - h - 8 < 0);
+    tip.style.left = `${left}px`;
+    tip.style.top = `${r.top - h - 8 < 0 ? below : above}px`;
+    tip.style.setProperty('--tail', `${mid - left}px`);
+    items.forEach(x => x.classList.toggle('is-active', x === it));
+  };
+  const hide = () => { tip.hidden = true; items.forEach(x => x.classList.remove('is-active')); };
+  const at = e => e.target.closest('.tt-it');
+  // 탭 순서에는 칸 하나만 넣고, 그 안에서는 화살표 키로 옮긴다
+  items[0].tabIndex = 0;
+  const go = it => { if (!it) return; items.forEach(x => { x.tabIndex = x === it ? 0 : -1; }); it.focus(); };
+  tt.addEventListener('pointerover', e => { if (e.pointerType === 'mouse' && at(e)) show(at(e)); });
+  tt.addEventListener('pointerout', e => { if (e.pointerType === 'mouse' && at(e) && document.activeElement !== at(e)) hide(); });
+  tt.addEventListener('click', e => { if (at(e)) { go(at(e)); show(at(e)); } else hide(); });
+  tt.addEventListener('focusin', e => { if (at(e)) show(at(e)); });
+  tt.addEventListener('focusout', hide);
+  tt.addEventListener('keydown', e => {
+    const it = at(e);
+    if (e.key === 'Escape') { hide(); return; }
+    if (!it || !e.key.startsWith('Arrow')) return;
+    e.preventDefault();
+    const col = +it.dataset.col, same = items.filter(x => +x.dataset.col === col), k = same.indexOf(it);
+    if (e.key === 'ArrowDown') go(same[k + 1]);
+    else if (e.key === 'ArrowUp') go(same[k - 1]);
+    else {
+      // 옆 요일에서 높이가 가장 가까운 칸으로
+      const dir = e.key === 'ArrowRight' ? 1 : -1, next = [...new Set(items.map(x => +x.dataset.col))].filter(c => (c - col) * dir > 0).sort((a, b) => (a - b) * dir)[0];
+      const y = it.getBoundingClientRect().top;
+      go(items.filter(x => +x.dataset.col === next).sort((a, b) => Math.abs(a.getBoundingClientRect().top - y) - Math.abs(b.getBoundingClientRect().top - y))[0]);
+    }
+  });
+}
+// 체중 점 사이 선: 칸 너비가 화면마다 달라 놓인 자리를 재서 긋는다
+function bindWeightLine(grid) {
+  const line = grid.querySelector('polyline'), dots = [...grid.querySelectorAll('.wt-pt i')];
+  const draw = () => {
+    const box = grid.querySelector('.wt-line').getBoundingClientRect();
+    line.setAttribute('points', dots.map(d => { const r = d.getBoundingClientRect(); return `${(r.left + r.width / 2 - box.left).toFixed(1)},${(r.top + r.height / 2 - box.top).toFixed(1)}`; }).join(' '));
+  };
+  draw();
+  if ('ResizeObserver' in window) new ResizeObserver(draw).observe(grid);
 }
 
 /* ⑦-1 이번 주 한눈에: 기록 숫자로만 자동 판정한 칸을 '잘했어요 · 무난해요 · 개선해요' 세 줄로 나눈다.
@@ -1245,7 +1372,7 @@ const LANE = { great: 'good', good: 'good', okay: 'mid', meh: 'bad', bad: 'bad' 
 const WK_ICON = {
   plan: '<path d="M5 12.5l4 4 10-10"/>',
   moon: '<path d="M19 14.5A7.5 7.5 0 0 1 9.5 5a7.5 7.5 0 1 0 9.5 9.5Z"/>',
-  scale: '<rect x="4" y="4" width="16" height="16" rx="4"/><path d="M9 9.5a4 4 0 0 1 6 0l-3 3"/>',
+  scale: '<rect x="4" y="4" width="16" height="16" rx="4"/><path d="M8 11a4.6 4.6 0 0 1 8 0zM12 11l1.4-2.6"/>',
   cookie: '<circle cx="12" cy="12" r="8"/><circle cx="9.5" cy="10" r=".9"/><circle cx="14" cy="11.5" r=".9"/><circle cx="11" cy="15" r=".9"/>',
   sun: '<circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6l1.4 1.4M17 17l1.4 1.4M5.6 18.4 7 17M17 7l1.4-1.4"/>',
   ask: '<circle cx="12" cy="12" r="8.5"/><path d="M9.8 9.8a2.3 2.3 0 1 1 3.2 2.1c-.6.3-1 .8-1 1.4v.3"/><circle cx="12" cy="16.6" r=".5"/>',
@@ -1530,14 +1657,6 @@ function hydrate(root, model, st, latestWeek = true) {
   // 누적 막대(SVG)
   const stack = root.querySelector('[data-stack]');
   if (stack && C) mountTrainingChart(stack, model, st);
-  // 수면 밴드·체중 스파크라인
-  if (C) {
-    const { sleepRows, weights } = recoveryData(model);
-    const band = root.querySelector('[data-sleep]');
-    if (band) C.sleepBand(band, sleepRows);
-    const spark = root.querySelector('[data-spark]');
-    if (spark) C.sparkline(spark, weights, { unit: 'kg', label: '체중', color: 'var(--weight)', width: 240, height: 64 });
-  }
   // 링 채움·카운트업
   root.querySelectorAll('.hl-rings').forEach(el => C?.reveal(el.parentElement));
   root.querySelectorAll('.rp-section').forEach(el => countIn(el));
@@ -1551,7 +1670,7 @@ function hydrate(root, model, st, latestWeek = true) {
       : { minutes: m, decorative: true }));
   }
   bindSportScenes(root, model, st, latestWeek);
-  bindMeals(root);
+  bindWeeks(root);
   // 섹션 등장 순서 + dashboard.css의 .anim.in 진입 효과(링 목록 막대 등)
   const sections = root.querySelectorAll('.rp-section');
   sections.forEach(el => el.classList.add('anim'));
