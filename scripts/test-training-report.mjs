@@ -34,6 +34,20 @@ assert.match(chart.innerHTML, /<circle [^>]*fill="var\(--other\)"/);
 assert.equal(chart.innerHTML.match(/class="tr-hit"/g).length, 2);
 assert.match(chart.innerHTML, /aria-label="지상훈련 완료 · 시간 미기록"/);
 assert.doesNotMatch(chart.innerHTML, /NaN|undefined/);
+
+// 시각이 끼니보다 앞에 오는 식사 줄, 취침~기상 범위, 시각 뒤 '에'로 시작하는 음식 이름
+const [, alt] = parseBody(`## 2월 7일 (토)
+• 식사: 시각은 적힌 것만 표시 07:10 아침 · 죽, 김 09:30 간식 · 에이드 2개 추가 18:20 저녁 · 국수 (산책 후, 18:40 종료)
+• 취침~기상 00:20–07:05, 13:00–14:10.
+## 2월 8일 (일)
+• 식사: 아침 08:10에 빵, 간식 22:40 에이드·과자
+• 취침 23:30 · 기상 06:40`).days.map(d => d.items).reduce((o, items) => [o[0], [...o[1], items]], [0, []]);
+const names = items => items.find(i => i.kind === 'meal').meals.map(m => [m.slot, m.time, m.foods.join('+')]);
+const sleepAt = items => { const { bed, wake } = items.find(i => i.kind === 'sleep').sleep; return [bed, wake]; };
+assert.deepEqual(names(alt[0]), [['아침', 430, '죽+김'], ['간식', 570, '에이드 2개 추가'], ['저녁', 1100, '국수']]);
+assert.deepEqual(sleepAt(alt[0]), [20, 425]);
+assert.deepEqual(names(alt[1]), [['아침', 490, '빵'], ['간식', 1360, '에이드+과자']]);
+assert.deepEqual(sleepAt(alt[1]), [1410, 400]);
 console.log('운동 상태·집계·요일 표시 검사 통과');
 
 // ── 대회 구획 ── (합성 예시만 쓴다)

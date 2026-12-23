@@ -1,7 +1,7 @@
 import { renderLoginScene, renderPublicSummary, renderRaceCard, stopScenes } from './views.js';
 import { createRaceBoard, stripRaces } from './race.js';
 import { initShell } from './shell.js';
-import { renderReport, publicPeriods, PUBLIC_KEYS } from './report.js?v=4';
+import { renderReport, publicPeriods, PUBLIC_KEYS } from './report.js?v=5';
 
 const login = document.querySelector('#login');
 const logout = document.querySelector('#logout');

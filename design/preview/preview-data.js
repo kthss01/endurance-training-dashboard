@@ -171,7 +171,16 @@ const EDGE = `합성 예시 — 겹침·자정 넘김
 • 휴식
 • 식사: 식사 13:00 볶음밥 (보통), 저녁 19:10 비빔밥 (아쉬움)`;
 
-export const BODIES = { multi: MULTI,  week: WEEK, weekend: WEEKEND, sparse: SPARSE, empty: '', meals: RICH, unrated: UNRATED, nomeal: NO_MEAL, snacks: SNACKY, patchy: PATCHY, edge: EDGE };
+// 시각이 끼니보다 앞에 오는 식사 줄과 취침~기상 범위로 적은 주말
+const TIME_FIRST = `합성 예시 — 시각을 앞에 적은 주말
+## 12월 5일 (토)
+• 취침~기상 00:20–07:05, 13:00–14:10.
+• 식사: 시각은 적힌 것만 표시 07:40 아침 · 채소죽, 김 09:30 간식 · 에이드 2개, 과자 1개 12:30 점심 · 우동 15:10 간식 · 아이스크림 2개 추가 18:20 저녁 · 잔치국수, 만두 (산책 후, 18:40 종료) 21:40 간식 · 귤 3개
+## 12월 6일 (일)
+• 취침~기상 23:40–06:50.
+• 식사: 08:10 아침 · 토스트, 우유 12:00 점심 · 카레 18:00 저녁 · 생선구이 정식 20:20 간식 · 에이드`;
+
+export const BODIES = { timefirst: TIME_FIRST, multi: MULTI,  week: WEEK, weekend: WEEKEND, sparse: SPARSE, empty: '', meals: RICH, unrated: UNRATED, nomeal: NO_MEAL, snacks: SNACKY, patchy: PATCHY, edge: EDGE };
 
 // 대회 준비 구획(docs/RACE_INTEGRATION.md 8절 형식). 이름·날짜·예약·마감은 모두 지어낸 예시다.
 // 공개 일정(RACES)과 겹치는 대회는 준비 내용만 더해지고, '가상' 대회는 기록에만 있는 대회의 모습을 보여 준다.

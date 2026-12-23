@@ -242,7 +242,7 @@ button.dg-day:focus-visible { outline: 2.5px solid var(--mint-strong); outline-o
 .mt-cell.is-etc { min-height: 36px; padding: 7px 6px; align-content: start; justify-items: stretch; }
 .mt-cell.is-etc ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 5px; }
 .mt-cell.is-etc li { display: flex; align-items: center; gap: 5px; min-width: 0; font-size: .76rem; }
-.mt-cell.is-etc li > span:last-of-type { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mt-cell.is-etc li > span:last-of-type { min-width: 0; line-height: 1.25; word-break: keep-all; overflow-wrap: anywhere; }
 .mt-cell.is-etc small { display: block; font-size: .68rem; color: var(--muted); }
 .mt-cell.is-etc .mt-face { width: 15px; height: 15px; margin-left: auto; }
 .mt-night { display: grid; margin-left: auto; color: var(--sleep); } .mt-night svg { width: 12px; height: 12px; }
@@ -333,6 +333,13 @@ button.dg-day:focus-visible { outline: 2.5px solid var(--mint-strong); outline-o
 }
 
 /* ───────── 좁은 화면 ───────── */
+/* 간식 칸이 좁아지는 폭: 아이콘 아래에 이름을 놓아 글자가 잘리지 않게 한다 */
+@media (max-width: 1240px) {
+  .mt-cell.is-etc li { display: grid; grid-template-columns: auto auto; justify-content: center; gap: 2px 3px; line-height: 1.25; }
+  .mt-cell.is-etc li > span:last-of-type { grid-row: 2; grid-column: 1 / -1; text-align: center; }
+  .mt-cell.is-etc .mt-face, .mt-cell.is-etc .mt-night { margin: 0; }
+  .mt-cell.is-etc li > .ml-stk:nth-last-child(2) { grid-column: 1 / -1; justify-self: center; }
+}
 @media (max-width: 900px) {
   .tt { --rail: 0px; }
   .tt-lbl { display: none; }

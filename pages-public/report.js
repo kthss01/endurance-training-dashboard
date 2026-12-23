@@ -155,7 +155,7 @@ function parseMeal(slot, part) {
   const range = RE_RANGE.exec(t);
   if (range) { m.time = toMin(range[1], range[2]); m.timeEnd = toMin(range[3], range[4]); t = t.replace(range[0], ' '); }
   else {
-    const c = take(/(?<![\d:])([01]?\d|2[0-3]):([0-5]\d)(?![\d:])(?:\s*(?:에|쯤|경))?/);
+    const c = take(/(?<![\d:])([01]?\d|2[0-3]):([0-5]\d)(?![\d:])(?:\s*(?:(?:쯤|경)에?|에)(?![가-힣]))?/); // 조사만 지운다("22:40 에이드"의 '에'는 음식 이름)
     m.time = c ? toMin(c[1], c[2]) : null; m.timeEnd = null;
   }
   m.rating = take(RE_RATING, x => RATING.find(([w]) => x[1].replace(/\s+/g, ' ') === w)?.[1] ?? null);
@@ -185,8 +185,20 @@ function parseMeal(slot, part) {
   return m;
 }
 
+// "07:35 아침 · 카레, 어묵국 08:07 간식 · 과자"처럼 시각이 끼니보다 앞에 오는 줄. 첫 끼니 앞의 설명은 음식으로 읽지 않는다
+const RE_TIME_SLOT = new RegExp(`(?<![\\d:–~-])((?:[01]?\\d|2[0-3]):[0-5]\\d)\\s+(${SLOT_WORDS})\\s*·\\s*`, 'g');
+const RE_REMARK = /\s*[(（](?![^)）]*(?:좋음|보통|아쉬움|나쁨))[^)）]*[)）]/g;
+
 function mealsOf(text) {
   let body = text.replace(/^(?:식사|식단)\s*[:：]\s*/, '');
+  const marks = [...body.matchAll(RE_TIME_SLOT)];
+  if (marks.length) {
+    return marks.map((k, i) => {
+      const raw = body.slice(k.index, marks[i + 1]?.index).trim();
+      const foods = body.slice(k.index + k[0].length, marks[i + 1]?.index).replace(RE_REMARK, ' ').trim();
+      return { ...parseMeal(k[2], `${k[1]} ${foods}`), text: raw };
+    });
+  }
   body = body.replace(new RegExp(`^(${SLOT_WORDS})(?:\\s*식사)?\\s*[:：]\\s*`), '$1 ');
   const slots = [];
   for (const part of splitTop(body)) {
@@ -200,8 +212,12 @@ function mealsOf(text) {
 
 function sleepOf(text) {
   const pick = re => { const m = re.exec(text); return m ? toMin(m[1], m[2]) : null; };
-  const bed = pick(/(?:취침|잠듦|잠자리)\D{0,6}?([01]?\d|2[0-3]):([0-5]\d)/);
-  const wake = pick(/기상\D{0,6}?([01]?\d|2[0-3]):([0-5]\d)/);
+  // "취침~기상 23:40–06:50": 앞이 취침, 뒤가 기상. 이어 적은 낮잠 구간은 원문에만 남긴다
+  const span = /(?:취침|잠듦)\s*[~–—-]\s*기상\s*[:：]?\s*/.exec(text);
+  const range = span && RE_RANGE.exec(text.slice(span.index + span[0].length));
+  const paired = range && range.index === 0;
+  const bed = paired ? toMin(range[1], range[2]) : pick(/(?:취침|잠듦|잠자리)\D{0,6}?([01]?\d|2[0-3]):([0-5]\d)/);
+  const wake = paired ? toMin(range[3], range[4]) : pick(/기상\D{0,6}?([01]?\d|2[0-3]):([0-5]\d)/);
   let actualMin = null;
   const hm = /(?:수면|실제\s*수면)[^\d]{0,8}(\d+)\s*시간(?:\s*(\d+)\s*분)?/.exec(text);
   const hmsMatch = /(?:수면|실제\s*수면)[^\d]{0,8}(\d{1,2}):(\d{2})(?!:?\d)/.exec(text);
@@ -1074,7 +1090,7 @@ function menuRow(m, day) {
     ${m.supply && !m.missing ? fuelBlock(m, day) : (m.gut ? `<p class="ml-meta">속 상태 “${esc(m.gut)}”</p>` : '')}
     ${photoFrame(m)}</li>`;
 }
-const foodKey = f => f.replace(/^식사\s+/, '').replace(/\s*\d+(?:\.\d+)?\s*(?:개|잔|컵|병|캔|봉지?|장|조각|그릇|ml|mL|g|kg|인분)?$/, '').trim() || f;
+const foodKey = f => f.replace(/^식사\s+/, '').replace(/\s*\d+(?:\.\d+)?\s*(?:개|잔|컵|병|캔|봉지?|장|조각|그릇|ml|mL|g|kg|인분)?(?:\s*추가)?$/, '').trim() || f;
 /* ── 식단 화면: 맛 돌아보기(좋았던 것·아쉬웠던 것) → 한 주 식탁(요일 × 끼니) → 요일을 누르면 메뉴판 ── */
 const ROW_ETC = '간식·보급';
 const MEAL_ROWS = [...MAIN_SLOTS, ROW_ETC];
