@@ -35,3 +35,53 @@ assert.equal(chart.innerHTML.match(/class="tr-hit"/g).length, 2);
 assert.match(chart.innerHTML, /aria-label="지상훈련 완료 · 시간 미기록"/);
 assert.doesNotMatch(chart.innerHTML, /NaN|undefined/);
 console.log('운동 상태·집계·요일 표시 검사 통과');
+
+// ── 대회 구획 ── (합성 예시만 쓴다)
+const { stripRaces, parseRaces, buildSeason } = await import('../pages-public/race.js');
+const races = `## 대회 문서
+• 예시 문서: https://example.com/doc
+## 대회 2027-02-21 안양 장거리수영
+• 상태: 확정
+• 접수: 완료 · 예시 확인
+• 숙소: 예약 확보 필요
+• 교통: 완료 여부 미확인
+• 장비: [x] 수모, [ ] 수건(여분, 큰 것)
+• 마감: 2027-01-12 18:00 예시 마감
+• 마감: [x] 2027-01-08 끝난 마감
+• 모르는 이름: 그대로 남길 줄
+## 대회 2027-01-24 가상 마라톤
+• 접수: 완료
+## 대회 2027-03-07 가상 풀코스
+• 상태: 확정
+• 종목: 런 42.195km
+## 대회 후보
+• 2026-12-27 가상 후보 마라톤 · 고민 중
+• 2027-07-03~04 가상 브레베 300K
+• 미정 가상 오픈워터
+`;
+// 구획을 어디에 두어도 하루 기록과 공개 합계는 그대로다. 정해 둔 제목이 아니면 일반 메모로 남는다
+for (const mixed of [races + sample, `${sample}\n${races}`]) {
+  assert.deepEqual(publicPeriods(mixed), publicPeriods(sample));
+  assert.deepEqual(parseBody(stripRaces(mixed)).days, parseBody(sample).days);
+}
+assert.equal(stripRaces(sample), sample);
+for (const free of ['## 대회 메모\n• 자유롭게 쓴 글', '## 대회 2027-13-40 틀린 날짜\n• 메모']) assert.equal(stripRaces(free), free);
+
+const parsed = parseRaces(races);
+assert.deepEqual(parsed.docs, [['예시 문서', 'https://example.com/doc']]);
+const [anyang] = parsed.races;
+assert.deepEqual([anyang.prep.reg.state, anyang.prep.stay.state, anyang.prep.move.state], ['done', 'todo', 'unknown']);
+assert.deepEqual(anyang.gear, [{ text: '수모', done: true }, { text: '수건(여분, 큰 것)', done: false }]);
+assert.deepEqual(anyang.dues.map(d => [d.date, d.time, d.text, d.done]), [['2027-01-12', '18:00', '예시 마감', false], ['2027-01-08', null, '끝난 마감', true]]);
+assert.deepEqual(anyang.memo, ['모르는 이름: 그대로 남길 줄']);
+
+const season = buildSeason(races, '2026-12-23');
+assert.equal(season.next.date, '2027-02-21'); // 더 이른 후보와 상태 미확인 대회는 다음 대회가 되지 않는다
+assert.equal(season.upcoming.filter(r => r.date === '2027-02-21').length, 1); // 공개 일정과 한 대회로 합친다
+assert.ok(season.upcoming.some(r => r.title === '가상 풀코스'));
+assert.deepEqual(season.others.map(r => r.status), ['후보', null, '후보', '후보']);
+assert.deepEqual(season.dues.map(d => d.text), ['예시 마감']);
+assert.equal(parseRaces('## 대회 후보\n• 2028-03 가상 트레일런 · 가상 철인3종과 비교').races[0].type, 'trail'); // 종류는 메모보다 이름으로 정한다
+assert.equal(buildSeason('', '2027-02-22').past[0].result, null); // 결과를 적지 않은 지난 대회는 비워 둔다
+assert.equal(buildSeason(races.replace('확정', '취소'), '2026-12-23').next.date, '2027-02-28');
+console.log('대회 구획 해석·합계 분리·다음 대회 검사 통과');

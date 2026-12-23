@@ -9,14 +9,15 @@
   <link rel="stylesheet" href="./effects.css">
   <link rel="stylesheet" href="./scenes.css?v=3">
   <link rel="stylesheet" href="./dashboard.css">
-  <link rel="stylesheet" href="./app.css?v=8">
+  <link rel="stylesheet" href="./app.css?v=9">
   <link rel="stylesheet" href="./daily.css?v=1">
+  <link rel="stylesheet" href="./race.css?v=1">
   <!-- 공통 부품(전역 Cmp·FX·MealBuddy·SportScenes) — 순서대로 실행된 뒤 모듈이 실행된다 -->
   <script src="./components.js?v=2" defer></script>
   <script src="./effects.js" defer></script>
   <script src="./meal-buddy.js" defer></script>
-  <script src="./scenes.js?v=3" defer></script>
-  <script type="module" src="./detail.js?v=21"></script>
+  <script src="./scenes.js?v=4" defer></script>
+  <script type="module" src="./detail.js?v=22"></script>
 </head>
 <body>
   <!-- 메뉴 아이콘 스프라이트 (24×24 선 아이콘, 샘플 대시보드와 같은 모양) -->
@@ -69,6 +70,7 @@
       <a class="brand" href="#dashboard-top"><span class="brand-mark" aria-hidden="true">E</span><span>ENDURANCE</span></a>
       <nav class="nav" aria-label="대시보드 탐색">
         <a class="nav-link active" href="#dashboard-top"><svg class="ico" aria-hidden="true"><use href="#i-grid"/></svg>개요</a>
+        <a class="nav-link" href="#dash-race" hidden><svg class="ico" aria-hidden="true"><use href="#i-flag"/></svg>대회 일정</a>
         <a class="nav-link" href="#plan-actual" hidden><svg class="ico" aria-hidden="true"><use href="#i-cal"/></svg>계획과 실제</a>
         <a class="nav-link" href="#workout-charts" hidden><svg class="ico" aria-hidden="true"><use href="#i-chart"/></svg>훈련 분석</a>
         <a class="nav-link" href="#daily-records" hidden><svg class="ico" aria-hidden="true"><use href="#i-clock"/></svg>일간 타임라인</a>
@@ -90,7 +92,7 @@
         <button id="logout" class="btn btn-ghost" type="button"><svg class="ico" aria-hidden="true"><use href="#i-out"/></svg>로그아웃</button>
       </header>
       <p id="dashboard-status" class="status-line" role="status" hidden></p>
-      <section class="card race-strip-card" id="dash-race" aria-labelledby="race-strip-title" hidden></section>
+      <section class="card rx-card" id="dash-race" aria-labelledby="race-strip-title" hidden></section>
       <div id="report" class="report" hidden></div>
       <section class="card public-card" aria-labelledby="public-title">
         <div class="card-head"><div><p class="eyebrow">PUBLIC</p><h2 id="public-title">공개 운동 요약</h2></div><span class="chip chip-soft"><svg class="ico" aria-hidden="true"><use href="#i-share"/></svg>누구나 볼 수 있음</span></div>

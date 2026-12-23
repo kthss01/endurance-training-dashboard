@@ -1,6 +1,7 @@
-import { renderLoginScene, renderPublicSummary, renderRaceCard, renderRaceStrip, renderSideRace, stopScenes } from './views.js';
+import { renderLoginScene, renderPublicSummary, renderRaceCard, stopScenes } from './views.js';
+import { createRaceBoard, stripRaces } from './race.js';
 import { initShell } from './shell.js';
-import { renderReport, publicPeriods, PUBLIC_KEYS } from './report.js?v=3';
+import { renderReport, publicPeriods, PUBLIC_KEYS } from './report.js?v=4';
 
 const login = document.querySelector('#login');
 const logout = document.querySelector('#logout');
@@ -76,11 +77,12 @@ function selectedKeys() {
   return metrics.map(([key]) => key).filter(key => fields.querySelector(`input[name="${key}-selected"]`)?.checked);
 }
 
-// 로그인 전 첫인상: 장식용 철인3종 장면, 다음 대회 D-day(공개 일정만)
-renderLoginScene(document.querySelector('.login-scene'));
+// 로그인 전 첫인상: 다음 대회 D-day(공개 일정만)와 그 대회의 장식 장면. 장면은 옆 카드 높이에 맞추므로 카드를 먼저 그린다
 renderRaceCard(document.querySelector('#login-race'));
-renderSideRace(document.querySelector('#side-race'));
-renderRaceStrip(document.querySelector('#dash-race'));
+renderLoginScene(document.querySelector('.login-scene'));
+// 로그인 후 대회 화면. 처음에는 공개 일정만 그리고, 기록을 받으면 준비 내용을 더한다(로그아웃하면 다시 지운다)
+const raceBoard = createRaceBoard(document.querySelector('#dash-race'), { side: document.querySelector('#side-race') });
+raceBoard.reset();
 
 // 항목마다 체크박스 + 자동 계산값(이번 주 · 이번 달 · 누적)을 카드로 보여 준다
 function populateFields(data) {
@@ -257,6 +259,7 @@ async function initialize() {
     session?.unsubscribe?.();
     session = null;
     clearReport();
+    raceBoard.reset();
     showDashboard(false);
     sharing.hidden = true;
     sharing.open = false;
@@ -283,9 +286,11 @@ async function initialize() {
       s.loaded = true;
       clearReport();
       currentBody = body;
-      showDashboard(true, body.trim() ? '' : '등록된 상세 기록이 없습니다.');
+      const hasReport = Boolean(stripRaces(body).trim());
+      showDashboard(true, hasReport ? '' : '등록된 상세 기록이 없습니다.');
+      raceBoard.render(body);
       if (initial) document.querySelector('#dashboard-title').focus();
-      if (body.trim()) showReport(body);
+      if (hasReport) showReport(body);
       else updateNav();
       const selected = s.busy ? Object.fromEntries(selectedKeys().map(k => [k, 0])) : publicTotal;
       populateFields(selected);

@@ -1,6 +1,8 @@
 // 로그인 전 화면(철인3종 장면·대회 D-day·공개 요약)과 공통 모션 도우미.
 // 전역 부품 Cmp(components.js)·FX(effects.js)·SportScenes(scenes.js)를 쓴다. 개인 기록은 여기서 다루지 않는다.
 
+import { renderStage } from './race-scenes.js';
+
 const Cmp = () => window.Cmp;
 
 export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -9,10 +11,12 @@ export const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: r
 
 /* ── 대회 일정: 접수·신청이 확인된 대회만(후보 제외) ──
  * 공개 화면에도 나가므로 대회명·날짜·종류·종목 구성만 둔다. 장소 세부·목표 기록·참가비·접수번호는 넣지 않는다.
- * type: trail | swim | duathlon | granfondo | triathlon — 대회 장면과 포인트 색을 고른다. */
+ * type: trail | swim | marathon | duathlon | granfondo | triathlon — 대회 장면과 포인트 색을 고른다.
+ * pool: 공식 요강에 공개된 실내 풀 방식(레인 길이, 바퀴 수, 한 바퀴 거리). 있으면 바다 대신 풀 장면을 그린다. */
 export const RACES = [
   { date: '2026-12-13', title: '하남 국제 트레일런 페스티벌 10km', type: 'trail', legs: [{ sport: 'run', km: 10 }] },
-  { date: '2027-02-21', title: '안양 전국장거리수영대회 1.5km', type: 'swim', legs: [{ sport: 'swim', km: 1.5 }] },
+  { date: '2027-02-21', title: '안양 전국장거리수영대회 1.5km', type: 'swim', legs: [{ sport: 'swim', km: 1.5 }], pool: { lenM: 50, laps: 15, unitM: 100 } },
+  { date: '2027-02-28', title: '정읍동학마라톤 풀코스', type: 'marathon', legs: [{ sport: 'run', km: 42.195 }] },
   { date: '2027-03-28', title: '나주 SUB10 하프 듀애슬론', type: 'duathlon', legs: [{ sport: 'run', km: 5 }, { sport: 'bike', km: 90 }, { sport: 'run', km: 21.1 }] },
   { date: '2027-04-10', title: '스캇 백두대간챌린지 그란폰도 A', type: 'granfondo', legs: [{ sport: 'bike', km: 99.9 }], climbM: 2174 },
   { date: '2027-05-02', title: '나주 SUB10 113', type: 'triathlon', legs: [{ sport: 'swim', km: 2 }, { sport: 'bike', km: 90 }, { sport: 'run', km: 21.1 }] },
@@ -22,6 +26,7 @@ export const RACES = [
 export const RACE_TYPE = {
   trail: { label: '트레일런', color: 'run' },
   swim: { label: '수영', color: 'swim' },
+  marathon: { label: '마라톤', color: 'run' },
   duathlon: { label: '듀애슬론', color: 'bike' },
   granfondo: { label: '그란폰도', color: 'bike' },
   triathlon: { label: '철인3종', color: 'swim' },
@@ -121,7 +126,8 @@ addEventListener('resize', () => {
 });
 
 // 예전 scenes.js가 캐시에 남아 대회 장면 함수가 없으면 철인3종 장식 장면으로 대신한다
-const raceScene = (el, race) => (window.SportScenes.renderRaceScene
+// 실내 풀 대회와 마라톤은 로그인 후 준비 화면과 같은 장면을 쓴다
+const raceScene = (el, race) => (race.pool || race.type === 'marathon' ? renderStage(el, race) : window.SportScenes.renderRaceScene
   ? window.SportScenes.renderRaceScene(el, race)
   : window.SportScenes.renderTriathlonScene(el, { decorative: true, minutes: { swim: 2, bike: 5, run: 3 } }));
 
@@ -129,19 +135,22 @@ const raceScene = (el, race) => (window.SportScenes.renderRaceScene
 const SCENE_CAP = {
   trail: '<span class="cmp-sp-run">TRAIL RUN</span>',
   swim: '<span class="cmp-sp-swim">OPEN WATER SWIM</span>',
+  marathon: '<span class="cmp-sp-run">MARATHON</span>',
   duathlon: '<span class="cmp-sp-run">RUN</span> → <span class="cmp-sp-bike">BIKE</span> → <span class="cmp-sp-run">RUN</span>',
   granfondo: '<span class="cmp-sp-bike">GRAN FONDO · CLIMB</span>',
   triathlon: '<span class="cmp-sp-swim">SWIM</span> → <span class="cmp-sp-bike">BIKE</span> → <span class="cmp-sp-run">RUN</span>',
 };
+const POOL_CAP = '<span class="cmp-sp-swim">INDOOR POOL SWIM</span>';
 export function renderLoginScene(card, today = todayKst()) {
   stopScenes(card);
   const [next] = upcomingRaces(today);
   const race = next || { type: 'triathlon', title: '철인3종', legs: [] };
   const scene = card.querySelector('.scene');
   card.dataset.race = race.type;
+  card.classList.toggle('is-pool', Boolean(race.pool));
   card.setAttribute('aria-label', `${race.title} 코스 장식 그림${next ? ` · ${raceLegs(race)}` : ''}`);
   const cap = card.querySelector('.scene-cap');
-  if (cap) cap.innerHTML = SCENE_CAP[race.type] || SCENE_CAP.triathlon;
+  if (cap) cap.innerHTML = (race.pool ? POOL_CAP : SCENE_CAP[race.type]) || SCENE_CAP.triathlon;
   // 장면은 대회 코스의 종목 구성만 흉내 낸 장식이다(실제 기록 아님)
   mountScene(card, el => raceScene(el, race));
   scene.setAttribute('aria-hidden', 'true');
@@ -195,60 +204,13 @@ export function renderRaceCard(el, today = todayKst()) {
     mountScene(panel, sceneEl => raceScene(sceneEl, rest[i]));
   }));
 }
-export function renderSideRace(el, today = todayKst()) {
-  const [next] = upcomingRaces(today);
+// next를 넘기면(로그인 후 기록의 확정 대회까지 합친 결과) 그 대회를, 아니면 공개 일정의 다음 대회를 보여 준다
+export function renderSideRace(el, today = todayKst(), next = upcomingRaces(today)[0]) {
   if (!next) { el.hidden = true; return; }
   el.hidden = false;
   const t = ddayText(next, today);
   el.innerHTML = `<div class="dday-ring" role="img" aria-label="${esc(ringLabel(next))}">${ddayRing(next.days)}${next.days === 0 ? '<span class="dday-now">D-DAY</span>' : `<span>${next.days}<small>DAYS</small></span>`}</div>
     <div><strong>${esc(next.title)}</strong><span class="meta">${dotDate(next.date)} · ${t.tag}${t.when ? ` · ${t.when}` : ''}</span></div>`;
-}
-
-/* 로그인 후 상세 화면: 다음 대회 링 + 이후 대회 목록(로그인 전과 같은 RACES를 쓴다) */
-export function renderRaceStrip(el, today = todayKst()) {
-  stopScenes(el);
-  const list = upcomingRaces(today);
-  if (!list.length) { el.hidden = true; return; }
-  el.hidden = false;
-  el.innerHTML = `
-    <div class="card-head"><div><p class="eyebrow">RACES</p><h2 id="race-strip-title">대회 일정</h2></div><svg class="ico race-flag" aria-hidden="true"><use href="#i-flag"/></svg></div>
-    <ol class="race-strip">${list.map((r, i) => i === 0
-      ? `<li class="race next${r.days <= 7 ? ' is-soon' : ''}" data-race="${r.type}">
-          <div class="race-next-head"><div class="dday-ring" role="img" aria-label="${esc(ringLabel(r))}">${ddayRing(r.days)}${ringCenter(r)}</div>
-          <div><p class="race-label">다음 대회 · ${esc(RACE_TYPE[r.type]?.label || '')}</p><strong>${esc(r.title)}</strong><small>${metaLine(r, today)}</small></div></div>
-          <div class="race-scene scene-card" id="race-strip-scene" role="img" aria-label="${esc(r.title)} 코스 장식 그림"><div class="scene" aria-hidden="true"></div>
-            <p class="race-pick-tag" hidden><span></span><button type="button" class="race-pick-back">다음 대회로</button></p></div>
-          <p class="race-legs on-dark">${legBadges(r)}<small>${esc(raceLegs(r))}</small></p></li>`
-      : `<li class="race rt-${RACE_TYPE[r.type]?.color}"><button type="button" class="race-pick" data-i="${i}" aria-pressed="false" aria-controls="race-strip-scene" title="누르면 위 장면이 이 대회 코스로 바뀝니다"><span class="rs-top"><span class="dd tnum">D-${r.days}</span><span class="race-legs">${legBadges(r)}</span></span>${typeChip(r)}<strong>${esc(r.title)}</strong><small>${dotDate(r.date)} · ${esc(raceLegs(r))}</small></button></li>`).join('')}</ol>`;
-  countIn(el);
-  const card = el.querySelector('.race.next .race-scene');
-  if (!card) return;
-  const tag = card.querySelector('.race-pick-tag');
-  const show = i => {
-    const race = list[i];
-    stopScenes(card);
-    card.querySelector('.scene').innerHTML = '';
-    card.dataset.race = race.type;
-    card.setAttribute('aria-label', `${race.title} 코스 장식 그림${i ? ' (선택한 대회)' : ''}`);
-    card.classList.toggle('is-picked', i > 0);
-    tag.hidden = !i;
-    if (i) tag.firstElementChild.textContent = `D-${race.days} · ${race.title}`;
-    el.querySelectorAll('.race-pick').forEach(b => {
-      const on = Number(b.dataset.i) === i;
-      b.setAttribute('aria-pressed', String(on));
-      b.parentElement.classList.toggle('is-picked', on);
-    });
-    mountScene(card, sceneEl => raceScene(sceneEl, race));
-    // 고른 카드에서 장면이 화면 밖이면 보이는 곳까지만 움직인다
-    const rc = card.getBoundingClientRect();
-    if (i && (rc.top < 0 || rc.bottom > innerHeight)) card.scrollIntoView({ block: 'nearest', behavior: reducedMotion() ? 'auto' : 'smooth' });
-  };
-  el.querySelectorAll('.race-pick').forEach(b => b.addEventListener('click', () => {
-    const i = Number(b.dataset.i);
-    show(b.getAttribute('aria-pressed') === 'true' ? 0 : i);
-  }));
-  tag.querySelector('.race-pick-back').addEventListener('click', () => show(0));
-  show(0);
 }
 
 /* ── 공개 요약: 주간·월간·누적 + 종목 링 ──

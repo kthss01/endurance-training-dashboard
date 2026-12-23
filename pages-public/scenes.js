@@ -1067,5 +1067,7 @@
     return api;
   }
 
-  global.SportScenes = { renderSwimScene, renderBikeScene, renderRunScene, renderTreadmillScene, renderStrengthScene, renderOtherScene, renderDrylandScene, renderReformerScene, renderEbikeScene, renderRestScene, renderTriathlonScene, renderRaceScene, renderWeekSportScene, createScenePlayer };
+  global.SportScenes = { renderSwimScene, renderBikeScene, renderRunScene, renderTreadmillScene, renderStrengthScene, renderOtherScene, renderDrylandScene, renderReformerScene, renderEbikeScene, renderRestScene, renderTriathlonScene, renderRaceScene, renderWeekSportScene, createScenePlayer,
+    // 다른 파일에서 새 장면을 그릴 때 쓰는 같은 화풍의 캐릭터·도형 부품(race-scenes.js)
+    parts: { bikeRider, runnerSide, swimmerSide, swimmerTop, spline, yAt, mount, uid, clamp, lerp, slopeDeg, burst, num } };
 })(window);

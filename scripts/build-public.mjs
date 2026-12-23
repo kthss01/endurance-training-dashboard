@@ -10,6 +10,7 @@ const allowed = [
   'effects.js', 'effects.css',
   'meal-buddy.js',
   'scenes.js', 'scenes.css',
+  'race.js', 'race-scenes.js', 'race.css',
 ];
 const entries = await readdir(source, { withFileTypes: true });
 if (entries.length !== allowed.length ||

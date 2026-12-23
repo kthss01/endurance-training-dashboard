@@ -59,37 +59,6 @@
 .race-ring .f { stroke-width: 6; }
 .race-ring span { font-size: 1.5rem; }
 .race-ring small { color: var(--muted); font-size: .55rem; }
-/* 로그인 후 대회 일정 띠: 다음 대회(어두운 칸, 링) + 이후 대회 */
-.race-strip-card { margin-bottom: 18px; }
-/* 다음 대회는 한 줄 전체(왼쪽 정보 · 오른쪽 코스 장면), 이후 대회는 아래 격자 */
-.race-strip { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(168px, 100%), 1fr)); gap: 10px; }
-.race-strip .race { min-width: 0; }
-.race-strip .race.next { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr); grid-template-areas: "head scene" "legs scene"; gap: 10px 18px; align-items: center; }
-.race-next-head { grid-area: head; display: flex; align-items: center; gap: 14px; }
-.race-strip .race.next .race-legs { grid-area: legs; align-self: start; }
-.race-scene { grid-area: scene; height: 136px; border-radius: 12px; background: linear-gradient(#F5FCF9, #fff); }
-.race-scene .scene { height: 100%; }
-.race-strip .race:not(.next) .dd { color: var(--rc, var(--ink)); font-size: 1.2rem; }
-.race-strip .race:not(.next) { padding: 0; }
-/* 이후 대회 카드 = 버튼: 누르면 다음 대회 장면 자리가 이 대회 코스로 바뀜 */
-.race-pick { all: unset; box-sizing: border-box; display: grid; gap: 4px; align-content: start; width: 100%; height: 100%; padding: 10px 12px; border-radius: inherit; cursor: pointer; transition: background-color .15s; }
-.race-pick:hover { background: color-mix(in srgb, var(--rc, var(--mint)) 7%, transparent); }
-.race-pick:focus-visible { outline: 2px solid var(--mint-strong); outline-offset: 2px; }
-.race-strip .race.is-picked { box-shadow: inset 0 3px 0 var(--rc, var(--line)), 0 0 0 2px var(--rc, var(--mint-strong)); }
-.race-scene { position: relative; }
-.race-pick-tag { position: absolute; left: 8px; right: 8px; bottom: 6px; margin: 0; display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: .72rem; font-weight: 700; color: var(--ink); pointer-events: none; }
-.race-pick-tag span { padding: 2px 8px; border-radius: 99px; background: rgba(255, 255, 255, .9); box-shadow: 0 1px 3px rgba(0, 0, 0, .08); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.race-pick-back { pointer-events: auto; flex: none; font: inherit; font-size: .68rem; padding: 2px 9px; border-radius: 99px; border: 1px solid var(--line); background: #fff; color: var(--mint-strong); cursor: pointer; }
-.race-scene.is-picked { box-shadow: inset 0 0 0 2px var(--rc-pick, var(--mint)); }
-.race-strip .race:not(.next) strong { margin-top: 0; font-size: .84rem; }
-.rs-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 6px; }
-.rs-top .dd { white-space: nowrap; }
-.rs-top .race-legs { flex-wrap: wrap; justify-content: flex-end; min-width: 0; }
-.rs-top .race-legs { margin: 0; }
-.race-strip .race:not(.next) { box-shadow: inset 0 3px 0 var(--rc, var(--line)); }
-.race-strip .race.next strong { margin-top: 2px; }
-.race-strip .dday-ring b { font: inherit; }
-.race-label { margin: 0; font-size: .68rem; letter-spacing: .12em; color: var(--mint); font-weight: 700; }
 /* 대회 종류 포인트 색(DESIGN.md 종목 색) */
 .rt-swim { --rc: var(--swim); --rc-soft: var(--swim-soft); }
 .rt-bike { --rc: var(--bike); --rc-soft: var(--bike-soft); }
@@ -97,14 +66,12 @@
 .race-type { display: inline-block; justify-self: start; margin-bottom: 3px; font-size: .66rem; font-weight: 700; padding: 1px 8px; border-radius: 99px; color: color-mix(in srgb, var(--rc, var(--mint)) 70%, black); background: var(--rc-soft, var(--bg)); }
 .race-legs { display: flex; flex-wrap: wrap; align-items: center; gap: 3px 4px; margin: 4px 0 2px; }
 .race-legs small { margin-left: 2px; font-size: .72rem; color: var(--muted); }
-.race-legs.on-dark { margin: 0; }
-.race-legs.on-dark small { color: var(--side-ink, #B9D3CB); }
 .race-legs .cmp-badge { width: 20px; height: 20px; }
 .dd-tag { font-weight: 700; white-space: nowrap; display: inline-block; }
 .dd-tag.is-soon { color: #fff; background: var(--run); border-radius: 99px; padding: 1px 8px; }
 .dday-now { position: absolute; inset: 0; display: grid; place-content: center; font-weight: 800; font-size: .62rem; letter-spacing: .02em; color: var(--run); }
 .race-ring .dday-now b { font-size: 1rem; }
-.race-next.is-soon .race-ring .f, .race.next.is-soon .dday-ring .f { stroke: var(--run); }
+.race-next.is-soon .race-ring .f { stroke: var(--run); }
 .race-more { list-style: none; margin: 16px 0 0; padding: 12px 0 0; border-top: 1px dashed var(--line); display: grid; gap: 6px; font-size: .84rem; }
 .race-more li { display: block; }
 /* 로그인 전 이후 대회 행 = 버튼: 누르면 아래에 그 대회 코스 장면을 펼침(한 번에 하나) */
@@ -119,11 +86,6 @@
 .race-more span.tnum { font-weight: 700; color: color-mix(in srgb, var(--rc, var(--mint-strong)) 80%, black); }
 .race-more .rm-btn small { grid-column: 2; color: var(--muted); font-size: .74rem; }
 
-@media (max-width: 640px) {
-  .race-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .race-strip .race.next { grid-template-columns: minmax(0, 1fr); grid-template-areas: "head" "scene" "legs"; }
-  .race-scene { height: 124px; }
-}
 @media (max-width: 820px) {
   .login-wrap { grid-template-columns: minmax(0, 1fr); grid-template-areas: "head" "login" "race" "scene" "public"; }
 }
@@ -612,6 +574,6 @@
 
 /* 움직임 줄이기: 눌러서 여는 대회 장면의 전환 효과도 끈다(장면 자체는 정지 그림) */
 @media (prefers-reduced-motion: reduce) {
-  .race-pick, .rm-btn::after, .sp-tri { transition: none; }
+  .rm-btn::after, .sp-tri { transition: none; }
 }
 

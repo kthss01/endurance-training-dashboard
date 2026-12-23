@@ -11,6 +11,7 @@
 //   - 모든 본문 글자는 esc()로 이스케이프해 넣는다.
 
 import { esc, dur, countIn, mountScene, stopScenes, reducedMotion, todayKst } from './views.js';
+import { stripRaces } from './race.js';
 
 const Cmp = () => window.Cmp;
 const SPORTS = ['swim', 'bike', 'run', 'other'];
@@ -1505,9 +1506,11 @@ function others(model) {
 
 /* ── 여러 주 body: "# " 줄(H1)마다 한 주. 맨 앞이 최신 주. H1이 하나 이하면 지금처럼 한 주로 그린다 ── */
 export function splitWeeks(body) {
-  const lines = String(body ?? '').split(/\r?\n/);
+  // "## 대회 …" 구획은 대회 화면(race.js)이 따로 그린다. 여기서 빼 두면 주간 기록과 공개 집계에 섞이지 않는다
+  body = stripRaces(body);
+  const lines = body.split(/\r?\n/);
   const heads = lines.map((l, i) => (/^#\s/.test(l) ? i : -1)).filter(i => i >= 0);
-  if (heads.length < 2) return [{ title: null, body: String(body ?? ''), latest: true }];
+  if (heads.length < 2) return [{ title: null, body, latest: true }];
   const pre = lines.slice(0, heads[0]).join('\n').trim();
   return heads.map((h, k) => {
     const title = lines[h].replace(/^#\s+/, '').trim();
