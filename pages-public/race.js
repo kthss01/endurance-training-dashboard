@@ -14,6 +14,7 @@
 
 import { RACES, RACE_TYPE, esc, mountScene, reducedMotion, renderSideRace, stopScenes, todayKst } from './views.js';
 import { renderPanorama, renderStage } from './race-scenes.js';
+import { brevetHTML, buildBrevets, renderBrevetRoad, titleKm } from './brevet.js';
 
 const Cmp = () => window.Cmp;
 
@@ -83,7 +84,7 @@ const RE_HEAD = /^##\s+대회\s+(예정|후보|문서|\d{4}-\d{2}(?:-\d{2})?\S*)
 const RE_URL = /https?:\/\/[^\s)）]+/;
 const TYPE_WORDS = [
   ['aquathlon', /아쿠아슬론/], ['duathlon', /듀애슬론/], ['triathlon', /철인|트라이애슬론|70\.3|\bT100\b|\b113\b|\b226\b/i],
-  ['brevet', /브레베|랜도너|\b(?:200|300|400|600|1000|1200)K\b/i], ['granfondo', /그란폰도|폰도/],
+  ['brevet', /브레베|[란랜]도너|\bPBP\b|\b(?:PT|SR)-\d|\b(?:200|300|400|600|1000|1200)K\b/i], ['granfondo', /그란폰도|폰도/],
   ['trail', /트레일/], ['marathon', /마라톤|하프|풀코스|러닝/], ['swim', /수영|스위밍|오픈워터/],
 ];
 const typeOf = t => TYPE_WORDS.find(([, re]) => re.test(t || ''))?.[0] ?? null;
@@ -198,7 +199,7 @@ export function parseRaces(body) {
       lines.filter(l => /^[•\-*]\s/.test(l)).forEach(l => {
         const t = l.replace(/^[•\-*]\s*/, ''), d = parseDate(t);
         const [name, ...more] = (d ? t.slice(d.len) : t.replace(/^(?:날짜\s*)?미정\s+/, '')).split(/\s+·\s+/).map(x => x.trim());
-        if (name) races.push({ ...blank(), date: d?.date ?? null, end: d?.end ?? null, month: d?.month ?? null, title: name, status: s.head, type: typeOf(name) ?? typeOf(more.join(' ')), legs: parseLegs(more.join(' ')).legs.length ? parseLegs(more.join(' ')).legs : null, memo: more, brief: true });
+        if (name) races.push({ ...blank(), date: d?.date ?? null, end: d?.end ?? null, month: d?.month ?? null, title: name, status: s.head, type: typeOf(name) ?? typeOf(more.join(' ').replace(/PBP/gi, '')), legs: parseLegs(more.join(' ')).legs.length ? parseLegs(more.join(' ')).legs : null, memo: more, brief: true });
       });
     } else {
       const r = { ...blank(), date: s.day.date, end: s.day.end, month: s.day.month, title: s.title || '이름 미확인' };
@@ -232,6 +233,8 @@ export function buildSeason(body, today = todayKst()) {
   }
   all.forEach((r, i) => {
     r.id = `r${i}`;
+    // 브레베는 자전거 한 종목이므로 이름의 거리를 그대로 쓴다
+    if (r.type === 'brevet' && !r.legs && titleKm(r.title)) r.legs = [{ sport: 'bike', km: titleKm(r.title) }];
     r.name = r.short || r.facts?.short || r.title;
     r.place = r.place || r.facts?.place || null;
     if (r.facts?.laps && r.legs) r.legs = r.legs.map((l, k) => ({ ...l, laps: r.facts.laps[k] }));
@@ -246,7 +249,7 @@ export function buildSeason(body, today = todayKst()) {
   const past = fixed.filter(r => r.over && diff(r.end, today) <= 14).slice(-1);
   const dues = [...fixed, ...others].filter(r => r.status !== '취소').flatMap(r => r.dues.filter(d => !d.done && d.date && d.date >= today).map(d => ({ ...d, race: r, days: diff(today, d.date) })))
     .sort((a, b) => (a.date + (a.time ?? '99')).localeCompare(b.date + (b.time ?? '99')));
-  return { today, fixed, upcoming, next: upcoming[0] ?? null, past, others, dues, docs };
+  return { today, all, fixed, upcoming, next: upcoming[0] ?? null, past, others, dues, docs };
 }
 
 /* ═════════════════════ 4. 그리기 ═════════════════════ */
@@ -519,6 +522,7 @@ export function createRaceBoard(card, { side = null, today: fixedToday } = {}) {
     const n = season.others.filter(r => r.status !== '취소').length;
     // 월~일 기준으로 다음 확정 대회가 이번 주에 있으면 '대회 주'
     const week = season.next && season.next.days <= 6 - ((new Date(`${season.today}T12:00:00Z`).getUTCDay() + 6) % 7);
+    const brevets = buildBrevets(season);
     card.innerHTML = `
       <div class="rx-pano scene-card"><div class="scene" aria-hidden="true"></div>
         <header class="rx-head"><div><p class="eyebrow">RACES</p><h2 id="race-strip-title">대회 일정${week ? '<span class="rx-week">대회 주</span>' : ''}</h2></div>
@@ -527,7 +531,9 @@ export function createRaceBoard(card, { side = null, today: fixedToday } = {}) {
       ${tabs.length ? `<ol class="rx-tabs" aria-label="확정 대회. 누르면 코스와 준비 내용이 열립니다">${tabs.map((r, i) => tabHTML(r, i, season)).join('')}</ol>` : ''}
       ${duesHTML(season)}
       <div class="rx-stage" id="rx-stage" role="region" aria-labelledby="rx-stage-title" hidden></div>
-      <div class="rx-more" id="rx-more" hidden></div>`;
+      <div class="rx-more" id="rx-more" hidden></div>
+      ${brevets ? `<section class="rb" aria-labelledby="rb-title">${brevetHTML(brevets)}</section>` : ''}`;
+    if (brevets) mountScene($('.rb-road'), el => renderBrevetRoad(el, brevets));
     open = keep ? [...season.fixed, ...season.others].find(r => keyOf(r) === keep)?.id ?? null : null;
     if (more && n) showMore(true); else { more = false; drawPano(); }
     if (open) showStage(open);

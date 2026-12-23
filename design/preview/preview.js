@@ -32,8 +32,8 @@ views.renderRaceCard(document.querySelector('#login-race'), today);
 views.renderLoginScene(document.querySelector('.login-scene'), today);
 // ?race=full: 합성 대회 준비 구획(RACE_NOTES)을 기록 앞에 붙여 대회 화면을 그린다. 없으면 공개 일정만 보인다
 const { createRaceBoard } = await import('../../pages-public/race.js');
-const { RACE_NOTES } = await import('./preview-data.js');
-const raceNotes = params.get('race') === 'full' ? RACE_NOTES : '';
+const { RACE_NOTES, BREVET_NOTES, BREVET_EARLY } = await import('./preview-data.js');
+const raceNotes = { full: RACE_NOTES, brevet: BREVET_NOTES, 'brevet-early': BREVET_EARLY }[params.get('race')] ?? '';
 const raceBoard = createRaceBoard(document.querySelector('#dash-race'), { side: document.querySelector('#side-race'), today });
 raceBoard.reset();
 document.querySelector('#status').textContent = '미리보기에서는 로그인하지 않습니다.';

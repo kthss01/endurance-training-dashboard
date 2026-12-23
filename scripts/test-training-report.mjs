@@ -98,4 +98,24 @@ assert.deepEqual(season.dues.map(d => d.text), ['예시 마감']);
 assert.equal(parseRaces('## 대회 후보\n• 2028-03 가상 트레일런 · 가상 철인3종과 비교').races[0].type, 'trail'); // 종류는 메모보다 이름으로 정한다
 assert.equal(buildSeason('', '2027-02-22').past[0].result, null); // 결과를 적지 않은 지난 대회는 비워 둔다
 assert.equal(buildSeason(races.replace('확정', '취소'), '2026-12-23').next.date, '2027-02-28');
-console.log('대회 구획 해석·합계 분리·다음 대회 검사 통과');
+
+// ── 브레베 → PBP ── (합성 예시만 쓴다)
+const { buildBrevets, brevetHTML } = await import('../pages-public/brevet.js');
+const { BREVET_NOTES, BREVET_EARLY } = await import('../design/preview/preview-data.js');
+const brevets = (body, today = '2026-12-23') => buildBrevets(buildSeason(body, today));
+const view = m => m.slots.map(s => [s.dist, s.main?.state ?? null, s.alts.length]);
+assert.equal(brevets(races.replace(/.*브레베.*\n/, '')), null); // 브레베가 없으면 구획을 만들지 않는다
+const pbp = brevets(BREVET_NOTES);
+assert.deepEqual(view(pbp), [[200, 'done', 1], [300, 'fixed', 0], [400, 'plan', 0], [600, 'cand', 1]]);
+assert.deepEqual([pbp.done, pbp.set, pbp.mine, pbp.goal.state], [1, 3, '2027-01-30', 'cand']); // 후보는 일정 잡음으로 세지 않는다
+assert.deepEqual(pbp.rest.map(b => [b.kind, b.why]), [['permanent', '퍼머넌트 · 자격에 안 들어감'], ['brm', 'PBP 자격 기간 밖'], ['sr', 'SR-600 · 자격에 안 들어감'], ['brm', '날짜 미확인']]);
+assert.equal(brevets(BREVET_NOTES.replace('완주 11:42', '미완주')).done, 0);
+assert.equal(brevets(BREVET_NOTES.replace('• 상태: 완료\n• 결과: 완주 11:42', '• 상태: 확정')).done, 0); // 지난 브레베도 결과가 없으면 완주로 세지 않는다
+assert.equal(brevets(BREVET_NOTES.replace('같은 날 PBP 사전등록', '메모')).mine, null);
+const swap = brevets('## 대회 예정\n• 2027-04-03 가상 A 브레베 400K\n• 2027-04-24 가상 B 브레베 400K\n• 2027-08-22~26 PBP 1200K');
+assert.deepEqual(swap.slots.map(s => [s.main?.dist ?? null, s.swap]), [[null, false], [400, true], [400, false], [null, false]]); // 남는 긴 BRM 하나로 빈 칸 하나만 채운다
+assert.deepEqual(view(brevets(BREVET_EARLY)), [[200, 'cand', 0], [300, null, 0], [400, 'cand', 0], [600, null, 0]]);
+assert.deepEqual(pbp.slots[1].main.race.legs, [{ sport: 'bike', km: 300 }]);
+assert.equal(brevets('## 대회 후보\n• 미정 가상 브레베 200K 또는 300K').rest[0].dist, null); // 거리를 정하지 않은 후보
+assert.ok(brevetHTML(pbp).includes('내 사전등록') && !/undefined|NaN|null/.test(brevetHTML(pbp) + brevetHTML(brevets(BREVET_EARLY))));
+console.log('대회 구획 해석·합계 분리·다음 대회·브레베 자격 검사 통과');

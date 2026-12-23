@@ -358,7 +358,7 @@ function journeyScene(el, race, theme) {
       shift(far, 0.05, T); shift(midG, 0.22, T); shift(front, 1, T); shift(dashG, 1, dashW); shift(buoyG, 1.3, 90);
       if (sw) sw.setAttribute('transform', `translate(0 ${f1(Math.sin((ms || 0) / 280) * 2)})`);
       if (segs[i]) clip.setAttribute('width', f1(segs[i].a + (segs[i].b - segs[i].a - 3) * f));
-      if (night) { const o = P.clamp(Math.sin(f * Math.PI * 2 - 0.9) * 1.6, 0, 1); night.setAttribute('opacity', o.toFixed(2)); beam.setAttribute('opacity', o.toFixed(2)); orb.setAttribute('transform', `translate(0 ${f1(o * 46)})`); orb.setAttribute('opacity', (1 - o).toFixed(2)); }
+      if (night) { const o = P.clamp(Math.sin(f * Math.PI * 2 - 0.9) * 1.6, 0, 1); night.setAttribute('opacity', o.toFixed(2)); beam?.setAttribute('opacity', o.toFixed(2)); orb.setAttribute('transform', `translate(0 ${f1(o * 46)})`); orb.setAttribute('opacity', (1 - o).toFixed(2)); }
     },
   };
 }
