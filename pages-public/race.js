@@ -15,6 +15,7 @@
 import { RACES, RACE_TYPE, esc, mountScene, reducedMotion, renderSideRace, stopScenes, todayKst } from './views.js';
 import { renderPanorama, renderStage } from './race-scenes.js';
 import { brevetHTML, buildBrevets, renderBrevetRoad, titleKm } from './brevet.js';
+import { snapsHTML } from './race-snaps.js';
 
 const Cmp = () => window.Cmp;
 
@@ -24,7 +25,7 @@ const CHECKED = '2026-12-23';
 const FACTS = [
   { date: '2026-12-13', match: /하남/, short: '하남 트레일런', landmark: 'forest' },
   {
-    date: '2027-02-21', match: /안양/, short: '안양 장거리수영', landmark: 'pool',
+    date: '2027-02-21', match: /안양/, short: '안양 장거리수영', landmark: 'pool', snaps: 'anyang',
     place: '안양종합운동장 실내수영장',
     nums: [['40분', '제한 시간'], ['50m', '실내 레인'], ['15바퀴', '왕복']],
     clock: [['06:00', '선수 등록'], ['06:10', '워밍업'], ['07:00', '1부 시작', 'go'], ['15:00', '종료 예정']],
@@ -33,9 +34,9 @@ const FACTS = [
     cap: '실내 50m 레인을 왕복하는 대회 방식을 옮긴 장식 그림',
     links: [['대회 요강', 'https://cafe.daum.net/AITA/knsz/3'], ['대회 안내', 'https://www.swimrecords.info/events/10/']],
   },
-  { date: '2027-02-28', match: /정읍/, short: '정읍동학마라톤', landmark: 'city' }, // 2027년 공식 페이지를 확인하지 못해 코스·시간은 적지 않는다
+  { date: '2027-02-28', match: /정읍/, short: '정읍동학마라톤', landmark: 'city', snaps: 'jeongeup' }, // 2027년 공식 페이지를 확인하지 못해 코스·시간은 적지 않는다
   {
-    date: '2027-03-28', match: /나주/, short: '나주 듀애슬론', landmark: 'river', scene: 'river',
+    date: '2027-03-28', match: /나주/, short: '나주 듀애슬론', landmark: 'river', snaps: 'naju-du', scene: 'river',
     place: '나주 영산강 둔치체육공원', nums: [['평지', '강변 노면'], ['루프', '같은 길 반복'], ['미확인', '컷오프']],
     clock: [['07:00', '시작(접수처 표기)', 'go']],
     rules: [[1, '헬멧'], [1, '앞·뒤 번호표']],
@@ -43,7 +44,7 @@ const FACTS = [
     links: [['대회 안내', 'https://www.cuk-sports.com/'], ['접수처', 'https://mypb.info/competition/701']],
   },
   {
-    date: '2027-04-10', match: /백두대간/, short: '백두대간 그란폰도', landmark: 'mountain', scene: 'passes',
+    date: '2027-04-10', match: /백두대간/, short: '백두대간 그란폰도', landmark: 'mountain', snaps: 'baekdu', scene: 'passes',
     place: '예천 한천체육공원', nums: [['2,174m', '누적 상승'], ['6시간 30분', '완주 제한'], ['4개', '고개']],
     clock: [['06:30', '행사장 오픈'], ['07:50', '개막식'], ['08:00', 'A코스 출발', 'go'], ['13:00', '저수령 컷오프', 'cut'], ['13:30', '대제사거리 컷오프', 'cut']],
     rules: [[1, '헬멧'], [1, '신분증'], [1, '내리막 40km/h 이하'], [0, '에어로바'], [0, '에어로 헬멧']],
@@ -57,7 +58,7 @@ const FACTS = [
     },
   },
   {
-    date: '2027-05-02', match: /나주/, short: '나주 113', landmark: 'river', scene: 'river',
+    date: '2027-05-02', match: /나주/, short: '나주 113', landmark: 'river', snaps: 'naju-tri', scene: 'river',
     place: '나주 영산강 둔치체육공원', nums: [['평지', '강변 노면'], ['루프', '같은 길 반복'], ['미확인', '컷오프']],
     clock: [['07:00', '시작(접수처 표기)', 'go']],
     rules: [[1, '헬멧'], [1, '앞·뒤 번호표']],
@@ -65,7 +66,7 @@ const FACTS = [
     links: [['대회 안내', 'https://www.cuk-sports.com/'], ['접수처', 'https://mypb.info/competition/703']],
   },
   {
-    date: '2027-05-30', match: /군산/, short: '군산 T100', landmark: 'sea', scene: 'sea', laps: [2, 4, 4],
+    date: '2027-05-30', match: /군산/, short: '군산 T100', landmark: 'sea', snaps: 'gunsan', scene: 'sea', laps: [2, 4, 4],
     place: '군산 비응해변 · 새만금방조제', nums: [['8시간', '전체 제한'], ['22°C', '평균 수온'], ['15km/h', '평균 바람']],
     clock: [['14:00', '선수 등록', '', '금'], ['14:00', '바이크·백 체크인', '', '토'], ['17:00', '경기 설명회', '', '토'], ['04:30', '바꿈터 입장', '', '일'], ['05:50', '워밍업'], ['07:30', '출발', 'go'], ['08:30', '수영 컷오프', 'cut'], ['12:30', '바이크 컷오프', 'cut'], ['15:30', '대회 컷오프', 'cut']],
     cap: '비응해변과 새만금방조제를 떠올린 장식 그림 · 실제 코스 모양 아님',
@@ -376,7 +377,7 @@ function stageHTML(r, season) {
   const status = fixed ? (r.over ? (r.result ? '완료' : '지난 대회') : '확정') : r.status ?? '상태 미확인';
   return `
     <div class="rx-top">
-      <figure class="rx-view scene-card" data-race="${r.type ?? ''}"><div class="scene" role="img" aria-label="${esc(`${r.title} 코스를 떠올린 장식 그림`)}"></div><figcaption>${esc(f?.cap || '종목을 떠올린 장식 그림 · 실제 코스 모양 아님')}</figcaption></figure>
+      <figure class="rx-view scene-card" data-race="${r.type ?? ''}"><div class="scene" role="img" aria-label="${esc(`${r.title} 코스를 떠올린 장식 그림`)}"></div><figcaption>${esc(f?.cap || '종목을 떠올린 장식 그림 · 실제 코스 모양 아님')}</figcaption>${snapsHTML(f?.snaps)}</figure>
       <div class="rx-info">
         <p class="rx-tags"><span class="rx-st s-${fixed ? 'on' : { 예정: 'plan', 후보: 'cand', 취소: 'off' }[r.status] ?? 'q'}">${status}</span>${t ? `<span class="race-type">${t.label}</span>` : ''}${fixed ? `<b class="rx-dtag tnum${!r.over && r.days <= 7 ? ' hot' : ''}">${dTag(r.days)}</b>` : ''}</p>
         <h3 id="rx-stage-title" tabindex="-1">${esc(r.title)}</h3>

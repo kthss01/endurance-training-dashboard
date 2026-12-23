@@ -439,3 +439,34 @@ button.rx-ot-in { cursor: pointer; } button.rx-ot-in:hover { background: color-m
   .rb-steps ol b { grid-row: 1 / span 2; } .rb-steps em { grid-column: 3; grid-row: 1; } .rb-steps ol li::before { left: 6px; right: auto; top: 4px; bottom: -4px; width: 3px; height: auto; } .rb-steps ol li:last-child::before { display: none; } .rb-node { top: 3px; }
 }
 @media (prefers-reduced-motion: reduce) { .rb-slot, .is-next > .rb-node, .scene .rb-star { animation: none; } }
+
+/* ───────── 현장 스냅(race-snaps.js) — 접두사 sn- ─────────
+ * 인화한 사진처럼 흰 테두리를 두르고 살짝 기울인다. 가리키면 바로 서면서 커진다 */
+.sn-row { padding: 14px 14px 11px; border-top: 1px solid var(--line); background: #F4F7F3; }
+.rx-card .sn-row ul { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 12px; max-width: 640px; margin: 0 auto; }
+.sn-row li { min-width: 0; animation: sn-drop .55s cubic-bezier(.2, 1.3, .4, 1) both; animation-delay: calc(var(--i) * 110ms + .15s); }
+@keyframes sn-drop { from { opacity: 0; transform: translateY(-16px) rotate(5deg); } }
+.rx-card .sn-print { padding: 6px 6px 0; border-radius: 4px; background: #fff; box-shadow: 0 1px 2px rgba(15, 61, 51, .2), 0 6px 14px rgba(15, 61, 51, .12); transform: rotate(-1.6deg); transition: transform .3s cubic-bezier(.3, 1.5, .5, 1); }
+.sn-row li:nth-child(2) .sn-print { transform: rotate(1.2deg) translateY(3px); } .sn-row li:nth-child(3) .sn-print { transform: rotate(-.7deg); }
+.sn-row li:hover { position: relative; z-index: 1; } .sn-row li:hover .sn-print { transform: scale(1.12); }
+.rx-card .sn-art { height: auto; aspect-ratio: 200 / 140; border-radius: 2px; overflow: hidden; }
+.rx-card .sn-print figcaption { padding: 5px 2px 7px; font-size: .74rem; font-weight: 700; line-height: 1.3; text-align: center; color: #38564D; }
+.rx-card .sn-row > p { display: flex; flex-wrap: wrap; justify-content: center; gap: 2px 10px; margin-top: 11px; font-size: .73rem; color: var(--soft-ink); } .sn-row a { color: #14664F; font-weight: 700; }
+.rb-snaps .sn-row { padding: 18px 20px 14px; } .rx-card .rb-snaps ul { max-width: 780px; gap: 20px; }
+.scene .sn-start { font: 800 8px var(--font); letter-spacing: .12em; } .scene .sn-num { font: 800 12px var(--font); fill: #24302C; } .scene .sn-hand { font: 800 9.5px var(--font); fill: #3B2A1A; }
+.scene .sn-bob { animation: sn-bob 1.1s ease-in-out infinite alternate; } @keyframes sn-bob { from { transform: translateY(.8px); } to { transform: translateY(-1.4px); } }
+.scene .sn-wave { animation: sn-wave 3.4s ease-in-out infinite alternate; } @keyframes sn-wave { to { transform: translateX(10px); } }
+.scene .sn-cloud { animation: sn-wave 9s ease-in-out infinite alternate; }
+.scene .sn-dash { animation: sn-dash 1.3s linear infinite; } @keyframes sn-dash { to { transform: translateX(-46px); } }
+.scene .sn-dash[stroke-dasharray="30 22"] { animation-name: sn-dash52; } @keyframes sn-dash52 { to { transform: translateX(-52px); } }
+.scene .sn-petal { opacity: 0; animation: sn-petal var(--t) linear infinite; animation-delay: var(--d); } @keyframes sn-petal { 10% { opacity: .95; } 90% { opacity: .9; } to { opacity: 0; transform: translate(-26px, 140px) rotate(200deg); } }
+.scene .sn-swim { animation: sn-swim 1.6s ease-in-out infinite alternate; } @keyframes sn-swim { from { transform: translateY(3px); } to { transform: translateY(-4px); } }
+.scene .sn-bubble { animation: sn-bubble 3s ease-in infinite; animation-delay: var(--d); } @keyframes sn-bubble { to { opacity: 0; transform: translateY(-26px); } }
+.scene .sn-lamp { animation: rb-twinkle 1.8s ease-in-out infinite alternate; } .scene .sn-star { animation: rb-twinkle 2s ease-in-out infinite alternate; animation-delay: var(--d); }
+.scene .sn-sign { animation: sn-sign .9s ease-in-out infinite alternate; } @keyframes sn-sign { from { transform: rotate(-4deg); } to { transform: rotate(4deg); } }
+.scene .sn-flag { animation: sn-flag 1.2s ease-in-out infinite alternate; } @keyframes sn-flag { from { transform: skewY(-5deg); } to { transform: skewY(6deg); } }
+@media (max-width: 640px) {
+  .sn-row { padding: 13px 10px 10px; } .rx-card :is(.sn-row, .rb-snaps) ul { grid-auto-columns: minmax(158px, 1fr); gap: 11px; padding: 5px 4px 9px; overflow-x: auto; scroll-snap-type: x proximity; }
+  .sn-row li { scroll-snap-align: center; }
+}
+@media (prefers-reduced-motion: reduce) { .sn-row li, .sn-row .scene * { animation: none !important; } .sn-row li .sn-print { transition: none; } .scene .sn-petal { opacity: 0; } }

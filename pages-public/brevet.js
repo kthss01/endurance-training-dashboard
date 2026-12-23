@@ -8,6 +8,7 @@
 //   - 퍼머넌트(PT)와 SR-600은 ACP 승인 브레베가 아니므로 자격 칸에 넣지 않고 따로 모은다.
 
 import { esc } from './views.js';
+import { snapsHTML } from './race-snaps.js';
 
 const CHECKED = '2026. 12. 23';
 export const SERIES = [200, 300, 400, 600];
@@ -156,6 +157,7 @@ export function brevetHTML(m) {
       <p class="rb-sum" role="img" aria-label="${aria}"><span class="rb-dots">${dots}</span><span><b class="tnum">${m.done}<small>/4</small></b>완주</span><span><b class="tnum">${m.set}<small>/4</small></b>일정 잡음</span></p></header>
     <div class="rb-road scene-card"><div class="scene" aria-hidden="true"></div></div>
     <ol class="rb-slots">${m.slots.map((s, i) => slotHTML(s, i, m)).join('')}${goalHTML(m)}</ol>
+    ${m.goal ? `<div class="rb-snaps">${snapsHTML('pbp')}</div>` : ''}
     ${stepsHTML(m)}
     ${m.rest.length ? `<section class="rb-rest"><h4>자격과 별개인 장거리</h4><ul>${m.rest.map(b => `<li><button type="button"${openAttr(b.race)}>${LAMP}<span><b>${esc(b.race.name)}</b><small class="tnum">${b.key ? `${when(b.race)} · ` : ''}${b.why}</small></span>${pill(b.state)}</button></li>`).join('')}</ul></section>` : ''}
     <footer class="rb-foot"><p>긴 BRM은 짧은 BRM을 대신할 수 있어요. 퍼머넌트와 SR-600은 ACP 승인 브레베가 아니라 자격에 넣지 않았어요.</p>

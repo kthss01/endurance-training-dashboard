@@ -1,0 +1,10 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>현장 스냅 모아 보기</title>
+<link rel="stylesheet" href="../../pages-public/tokens.css"><link rel="stylesheet" href="../../pages-public/scenes.css"><link rel="stylesheet" href="../../pages-public/race.css">
+<style>body{margin:0;padding:12px;background:#fff;font-family:var(--font)}h2{margin:8px 0 2px;font-size:.9rem}</style></head>
+<body class="rx-card"><script src="../../pages-public/scenes.js"></script>
+<script type="module">
+  // 대회 화면을 열지 않고 그림만 한꺼번에 확인하는 로컬 전용 페이지(배포하지 않음)
+  import { SNAP_SETS, snapsHTML } from '../../pages-public/race-snaps.js';
+  document.body.insertAdjacentHTML('beforeend', SNAP_SETS.map(k => `<h2>${k}</h2>${snapsHTML(k)}`).join(''));
+</script></body></html>
