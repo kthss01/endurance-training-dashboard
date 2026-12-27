@@ -25,6 +25,31 @@ assert.deepEqual(publicPeriods(sample).total, {
   days: 3, sessions: 4, swimKm: 1.4, bikeKm: 0, runKm: 0, minutes: 70,
 });
 
+// 최신 주를 앞에 붙여도 이동과 미확인 계획은 제외하고, 시간 없는 보강은 횟수만 센다.
+const weekly = publicPeriods(`# 2026년 10주차 · 3월 2–8일
+## 3월 2일 (월)
+• 근력 완료 · 플랭크 · 시간 미확인
+• 19:00 가상 러닝 완료 · 4.20km · 0:25:36
+• 전기자전거 이동 2건 · 18km
+## 3월 3일 (화)
+• 07:00 Zwift 완료 · 8.50km · 0:20:15
+• 지상훈련 참석 미확인
+## 3월 4일 (수)
+• 07:05 수영 완료 · 800m · 0:16:10 · 25m 풀
+기기 경과 35분과 종료 보고는 별도.
+## 3월 7일 (토)
+• 기구 필라테스 완료 · 40분 기준
+# 2026년 9주차 · 2월 23일–3월 1일
+## 2월 23일 (월)
+• 러닝 완료 · 3km · 20분`);
+assert.deepEqual(weekly.weeks.map(w => w.id), ['w-2026-02-23', 'w-2026-03-02']);
+assert.deepEqual(weekly.weeks[1], {
+  id: 'w-2026-03-02', kind: 'week', start: '2026-03-02',
+  days: 4, sessions: 5, swimKm: 0.8, bikeKm: 8.5, runKm: 4.2, minutes: 102,
+});
+assert.equal(weekly.total.sessions, 6);
+assert.equal(weekly.total.minutes, 122);
+
 const chart = {};
 window.Cmp.stackedBars(chart, [
   { label: '화', untimed: 'other', detail: '지상훈련 완료 · 시간 미기록' },
