@@ -1,4 +1,4 @@
-// 로그인 후 대회 화면의 란도너스 구획: 200·300·400·600K 브레베에서 PBP로 이어지는 길.
+// 로그인 후 대회 화면의 란도너스 구획: 200·300·400·600K 브레베와 초장거리 도전 목표.
 //
 // ■ 자료
 //   - 내 브레베: 비공개 기록의 "## 대회 …" 구획(race.js가 읽은 목록). 이 파일에는 개인 일정을 적지 않는다.
@@ -52,18 +52,12 @@ function distOf(r) {
   const named = titleKm(r.title);
   if (named) return named;
   const km = r.legs?.length === 1 ? r.legs[0].km : 0;
-  return [1000, ...SERIES].sort((a, b) => b - a).find(d => km >= d && km < d * 1.1) ?? null;
+  return [1200, 1000, ...SERIES].sort((a, b) => b - a).find(d => km >= d && km < d * 1.1) ?? null;
 }
-const kindOf = r => (/\bPBP\b|파리.{0,2}브레스트/i.test(r.title) ? 'pbp' : /\bPT-?\s?\d+|퍼머넌트/i.test(r.title) ? 'permanent' : /\bSR-?\s?\d+|슈퍼\s*란도니/i.test(r.title) ? 'sr' : 'brm');
+const kindOf = r => (/\bPBP\b|파리.{0,2}브레스트/i.test(r.title) ? 'pbp' : /\bPT-?\s?\d+|퍼머넌트/i.test(r.title) ? 'permanent' : /\bSR-?\s?\d+|슈퍼\s*란도니/i.test(r.title) ? 'sr' : /\bLRM\b/i.test(r.title) || distOf(r) >= 1200 ? 'lrm' : 'brm');
 
-/** 대회 목록에서 브레베만 골라 자격 칸 네 개와 그 밖으로 나눈다. 브레베가 없으면 null. */
-export function buildBrevets(season) {
-  const list = season.all.filter(r => r.type === 'brevet' && r.status !== '취소').map(r => ({ race: r, kind: kindOf(r), dist: distOf(r), state: stateOf(r), key: r.date ?? r.month ?? '' }));
-  if (!list.length) return null;
-  const goal = list.find(b => b.kind === 'pbp' && !b.race.over) ?? null;
-  const rule = goal ? PBP[goal.key.slice(0, 4)] ?? null : null;
-  const year = rule ? null : (goal ?? list.filter(b => b.key && !b.race.over).sort((a, b) => a.key.localeCompare(b.key))[0])?.key.slice(0, 4) || season.today.slice(0, 4);
-  const from = rule?.from ?? `${year}-01-01`, to = rule?.to ?? `${year}-12-31`;
+/** 자격 기간을 기준으로 네 개 거리 칸을 배치한다. */
+function qualification(list, from, to) {
   const inside = b => b.key && b.key >= from.slice(0, b.key.length) && (b.race.end ?? b.key) <= to.slice(0, (b.race.end ?? b.key).length);
 
   const order = (a, b) => RANK[b.state] - RANK[a.state] || a.key.localeCompare(b.key);
@@ -82,12 +76,30 @@ export function buildBrevets(season) {
     s.main = spare; s.swap = true; used.add(spare);
     slots.forEach(o => { if (o !== s) o.alts = o.alts.filter(b => b !== spare); });
   });
-  const why = b => (b.kind === 'permanent' ? '퍼머넌트 · 자격에 안 들어감' : b.kind === 'sr' ? 'SR-600 · 자격에 안 들어감' : !b.key ? '날짜 미확인' : !b.dist ? '거리 미확인' : rule ? 'PBP 자격 기간 밖' : '다른 해');
-  const rest = list.filter(b => b !== goal && !used.has(b) && !b.race.over).map(b => ({ ...b, why: why(b) })).sort((a, b) => (a.key || '9999').localeCompare(b.key || '9999'));
+  return { slots, used, inside, done: slots.filter(s => s.main?.state === 'done').length,
+    set: slots.filter(s => s.main && RANK[s.main.state] >= 2).length };
+}
 
-  // 기록에 "PBP 사전등록"이라고 적은 날이 공식 사전등록일과 같을 때만 내 차례로 표시한다
+/** 대회 목록에서 정규 BRM과 초장거리 목표를 나눈다. PBP와 국내 도전은 별도 자격 기준으로 표시한다. */
+export function buildBrevets(season) {
+  const list = season.all.filter(r => r.type === 'brevet' && r.status !== '취소').map(r => ({ race: r, kind: kindOf(r), dist: distOf(r), state: stateOf(r), key: r.date ?? r.month ?? '' }));
+  if (!list.length) return null;
+  const ultra = b => b.kind === 'pbp' || b.kind === 'lrm' || (b.kind === 'brm' && b.dist >= 1000);
+  const first = list.filter(b => b.key && !b.race.over).sort((a, b) => a.key.localeCompare(b.key))[0];
+  const year = first?.key.slice(0, 4) || season.today.slice(0, 4);
+  const goals = list.filter(b => ultra(b) && (!b.race.over || b.key.slice(0, 4) === year))
+    .sort((a, b) => (a.key || '9999').localeCompare(b.key || '9999'));
+  const goal = goals.find(b => b.kind === 'pbp' && !b.race.over) ?? null;
+  const rule = goal ? PBP[goal.key.slice(0, 4)] ?? null : null;
+  const domestic = goals.some(b => b.kind !== 'pbp');
+  const regular = list.filter(b => !ultra(b));
+  const pbp = rule ? qualification([...regular, ...goals.filter(b => b.kind === 'brm' && b.state === 'done')], rule.from, rule.to) : null;
+  // 국내 목표가 있으면 그 해의 SR을 공통 준비로 표시하고 PBP 자격 기간은 별도로 계산한다.
+  const progress = domestic || !pbp ? qualification(regular, `${year}-01-01`, `${year}-12-31`) : pbp;
+  const why = b => (b.kind === 'permanent' ? '퍼머넌트 · 자격에 안 들어감' : b.kind === 'sr' ? 'SR-600 · 자격에 안 들어감' : !b.key ? '날짜 미확인' : !b.dist ? '거리 미확인' : rule && !domestic ? 'PBP 자격 기간 밖' : '다른 해');
+  const rest = regular.filter(b => !progress.used.has(b) && !b.race.over).map(b => ({ ...b, why: why(b) })).sort((a, b) => (a.key || '9999').localeCompare(b.key || '9999'));
   const mine = rule?.tiers.find(([, d]) => season.all.some(r => (r.date === d && r.memo.some(m => /PBP\s*사전\s*등록/.test(m))) || r.dues.some(x => x.date === d && /사전\s*등록/.test(x.text))))?.[1] ?? null;
-  return { today: season.today, goal, rule, year, slots, rest, mine, done: slots.filter(s => s.main?.state === 'done').length, set: slots.filter(s => s.main && RANK[s.main.state] >= 2).length, fixed: season.fixed };
+  return { today: season.today, goal, goals, domestic, rule, year, slots: progress.slots, rest, mine, done: progress.done, set: progress.set, pbp, fixed: season.fixed };
 }
 
 /* ═════════════════════ 2. 그리기 ═════════════════════ */
@@ -107,6 +119,7 @@ function regText(b, today) {
   const r = b.race;
   if (!r.date || r.over || b.state === 'done') return '';
   if (r.prep.reg?.state === 'done') return '<li class="ok">접수 완료</li>';
+  if (r.prep.reg) return `<li>${esc(r.prep.reg.head || '접수 미확인')}</li>`;
   const [y, m, d] = r.date.split('-').map(Number), last = new Date(Date.UTC(y, m - 1, 0)).getUTCDate();
   const open = new Date(Date.UTC(y, m - 2, Math.min(d, last))).toISOString().slice(0, 10);
   return open > today ? `<li>신청 ${md(open)}부터</li>` : '<li class="hot">신청 기간 · 접수 미확인</li>';
@@ -129,6 +142,7 @@ function slotHTML(s, i, m) {
     ${limitBar(LIMIT[s.dist], hours(LIMIT[s.dist]))}</li>`;
 }
 function goalHTML(m) {
+  if (m.domestic) return `<li class="rb-slot rb-goal is-none" style="--i:4"><div class="rb-no"><b>목표</b></div><p class="rb-none">공통 SR 준비 후 아래 초장거리 후보 중 결정</p></li>`;
   if (!m.goal) return `<li class="rb-slot rb-goal is-none" style="--i:4"><div class="rb-no"><b>SR</b></div><p class="rb-none">네 거리를 같은 해에 모두 완주하면 슈퍼 란도너</p></li>`;
   const r = m.goal.race, st = m.goal.state;
   return `<li class="rb-slot rb-goal is-${st}" style="--i:4"><div class="rb-no"><b>PBP</b>${pill(st)}</div>
@@ -141,11 +155,30 @@ function stepsHTML(m) {
   const tiers = m.rule.tiers, first = tiers.find(([, d]) => d >= m.today) ?? tiers.at(-1);
   const pre = m.mine ? [m.mine, '내 사전등록', '예약금 50유로 · 3일 안에 결제', '20:00', 'mine'] : [first[1], '사전등록 시작', '예약금 50유로 · 3일 안에 결제', '20:00'];
   const steps = [pre, ...m.rule.steps], next = steps.findIndex(([d]) => d >= m.today);
-  return `<section class="rb-steps"><h4>PBP 등록 순서</h4><ol>${steps.map(([d, t, sub, time], i) => {
+  return `<section class="rb-steps"><h4>PBP 등록 순서${m.goal.state === 'cand' || m.goal.state === 'plan' ? ' (참가 시)' : ''}</h4>${m.domestic ? `<p class="rb-pbp-progress">PBP 자격 기간: ${m.rule.from} ~ ${m.rule.to} · 완주 ${m.pbp.done}/4 · 일정 ${m.pbp.set}/4</p>` : ''}<ol>${steps.map(([d, t, sub, time], i) => {
     const n = diff(m.today, d);
     return `<li class="${n < 0 ? 'is-over' : i === next ? 'is-next' : ''}" style="--i:${i}"><i class="rb-node"></i><b class="tnum">${md(d)}${time ? `<small>${time}</small>` : ''}</b><strong>${t}</strong><small>${sub}</small><em class="tnum">${n < 0 ? '지남' : n === 0 ? '오늘' : `${n}일 남음`}</em></li>`;
   }).join('')}</ol>
     <div class="rb-tiers"><small>사전등록이 열리는 날<br>지난 시즌(2025.11~2026.10) 가장 긴 BRM 기준</small><ul>${tiers.map(([k, d]) => `<li class="${d === m.mine ? 'is-mine' : ''}${d < m.today ? ' is-over' : ''}"><b>${k}</b><span class="tnum">${md(d)}</span>${d === m.mine ? '<em>내 기록</em>' : ''}</li>`).join('')}</ul></div></section>`;
+}
+/** 개인 목표에서 받은 정보만 사용한다. 초장거리 접수·자격은 정규 BRM 신청 규칙으로 추정하지 않는다. */
+function goalsHTML(m) {
+  if (!m.domestic) return '';
+  return `<section class="rb-goals"><h4>초장거리 도전 목표</h4>
+    <p class="rb-goal-help">후보와 예정은 참가 확정이 아닙니다. 국내 대회 자격·접수 조건은 별도 확인이 필요합니다.</p>
+    <ul>${m.goals.map(b => {
+      const r = b.race;
+      const label = b.kind === 'pbp' ? 'PBP' : b.dist ? `${b.dist}K` : 'LRM';
+      const reg = r.prep.reg?.state === 'done' ? '접수 완료' : r.prep.reg?.head || '접수 미확인';
+      const limit = r.limit || (b.kind === 'pbp' ? '80 · 84 · 90시간' : b.dist === 1000 ? '75시간 (BRM 기준)' : '제한 미확인');
+      return `<li class="rb-choice is-${b.state}">
+        <div class="rb-no"><b>${label}</b>${pill(b.state)}</div>
+        <button class="rb-main" type="button"${openAttr(r) || ' disabled'}><strong>${esc(r.name)}</strong><span class="tnum">${when(r)} · ${esc(limit)}</span></button>
+        <ul class="rb-notes"><li>${esc(reg)}</li>${nearText(b, m.fixed)}</ul>
+        ${r.goal ? `<p class="rb-choice-goal">${esc(r.goal)}</p>` : ''}
+        ${r.memo.length ? `<ul class="rb-choice-memo">${r.memo.map(t => `<li>${esc(t)}</li>`).join('')}</ul>` : ''}
+      </li>`;
+    }).join('')}</ul></section>`;
 }
 const LAMP = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6.5" cy="16" r="4"/><circle cx="17.5" cy="16" r="4"/><path d="M6.5 16l4-7h5l2 7M9 9h3M15.5 9l-1-3h2"/></svg>';
 
@@ -153,11 +186,12 @@ const LAMP = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6.5" cy="1
 export function brevetHTML(m) {
   const aria = `자격 브레베 네 개 중 완주 ${m.done}개, 일정을 잡은 것 ${m.set}개`;
   const dots = m.slots.map(s => `<i class="is-${s.main?.state ?? 'none'}"></i>`).join('');
-  return `<header class="rb-head"><div><p class="eyebrow">RANDONNEURS</p><h3 id="rb-title">${m.goal ? 'PBP로 가는 길' : `${m.year} 슈퍼 란도너 도전`}</h3></div>
+  return `<header class="rb-head"><div><p class="eyebrow">RANDONNEURS</p><h3 id="rb-title">${m.domestic ? `${m.year} SR · 초장거리 도전` : m.goal ? 'PBP로 가는 길' : `${m.year} 슈퍼 란도너 도전`}</h3></div>
       <p class="rb-sum" role="img" aria-label="${aria}"><span class="rb-dots">${dots}</span><span><b class="tnum">${m.done}<small>/4</small></b>완주</span><span><b class="tnum">${m.set}<small>/4</small></b>일정 잡음</span></p></header>
     <div class="rb-road scene-card"><div class="scene" aria-hidden="true"></div></div>
     <ol class="rb-slots">${m.slots.map((s, i) => slotHTML(s, i, m)).join('')}${goalHTML(m)}</ol>
-    ${m.goal ? `<div class="rb-snaps">${snapsHTML('pbp')}</div>` : ''}
+    ${goalsHTML(m)}
+    ${m.goal && !m.domestic ? `<div class="rb-snaps">${snapsHTML('pbp')}</div>` : ''}
     ${stepsHTML(m)}
     ${m.rest.length ? `<section class="rb-rest"><h4>자격과 별개인 장거리</h4><ul>${m.rest.map(b => `<li><button type="button"${openAttr(b.race)}>${LAMP}<span><b>${esc(b.race.name)}</b><small class="tnum">${b.key ? `${when(b.race)} · ` : ''}${b.why}</small></span>${pill(b.state)}</button></li>`).join('')}</ul></section>` : ''}
     <footer class="rb-foot"><p>긴 BRM은 짧은 BRM을 대신할 수 있어요. 퍼머넌트와 SR-600은 ACP 승인 브레베가 아니라 자격에 넣지 않았어요.</p>
@@ -189,8 +223,8 @@ export function renderBrevetRoad(el, m) {
   }).join('');
   // PBP 문: 삼색 깃발을 단 아치
   const gx = at(4), gy = roadY(gx), aw = small ? 19 : 30, ah = small ? 38 : 54;
-  const flags = Array.from({ length: 6 }, (_, i) => { const k = (i + 0.5) / 6, x = -aw + k * aw * 2, y = -ah + 6 + Math.sin(k * Math.PI) * 5; return `<path d="M${f1(x - 3.4)} ${f1(y)}h6.800l-3.4 6z" fill="${['#2A5DB0', '#fff', '#E0483E'][i % 3]}"/>`; }).join('');
-  const arch = `<g transform="translate(${f1(gx)} ${f1(gy)})"><g class="rb-gate rb-pbp is-${m.goal?.state ?? 'none'}" data-x="${f1(gx)}"><path d="M${-aw} 3V${-ah}H${aw}V3" class="rb-arch"/><rect x="${-aw - 3}" y="${-ah - (small ? 13 : 17)}" width="${aw * 2 + 6}" height="${small ? 15 : 19}" rx="5" class="rb-board"/><text text-anchor="middle" y="${-ah - (small ? 2.4 : 3.2)}" class="rb-num">${m.goal ? 'PBP' : 'SR'}</text>${flags}</g></g>`;
+  const flags = m.domestic || !m.goal ? '' : Array.from({ length: 6 }, (_, i) => { const k = (i + 0.5) / 6, x = -aw + k * aw * 2, y = -ah + 6 + Math.sin(k * Math.PI) * 5; return `<path d="M${f1(x - 3.4)} ${f1(y)}h6.800l-3.4 6z" fill="${['#2A5DB0', '#fff', '#E0483E'][i % 3]}"/>`; }).join('');
+  const arch = `<g transform="translate(${f1(gx)} ${f1(gy)})"><g class="rb-gate rb-pbp is-${m.domestic ? 'none' : m.goal?.state ?? 'none'}" data-x="${f1(gx)}"><path d="M${-aw} 3V${-ah}H${aw}V3" class="rb-arch"/><rect x="${-aw - 3}" y="${-ah - (small ? 13 : 17)}" width="${aw * 2 + 6}" height="${small ? 15 : 19}" rx="5" class="rb-board"/><text text-anchor="middle" y="${-ah - (small ? 2.4 : 3.2)}" class="rb-num">${m.domestic ? '목표' : m.goal ? 'PBP' : 'SR'}</text>${flags}</g></g>`;
   const doneX = (() => { let n = 0; while (n < 4 && m.slots[n].main?.state === 'done') n++; return n ? at(n - 1) : 0; })();
   const svg = P.mount(el, W, H, `
     <defs><linearGradient id="${id}-s">${SKY.map(([o, c]) => `<stop offset="${o}" stop-color="${c}"/>`).join('')}</linearGradient>
@@ -217,3 +251,4 @@ export function renderBrevetRoad(el, m) {
     },
   };
 }
+

@@ -470,3 +470,18 @@ button.rx-ot-in { cursor: pointer; } button.rx-ot-in:hover { background: color-m
   .sn-row li { scroll-snap-align: center; }
 }
 @media (prefers-reduced-motion: reduce) { .sn-row li, .sn-row .scene * { animation: none !important; } .sn-row li .sn-print { transition: none; } .scene .sn-petal { opacity: 0; } }
+
+
+/* 초장거리 후보 분기: 실제 참가 확정과 구분되는 별도 카드 */
+.rb-goals { padding: 15px 20px; border-top: 1px solid var(--line); }
+.rx-card .rb-goal-help, .rx-card .rb-pbp-progress { margin: 0 0 10px; font-size: .8rem; color: var(--soft-ink); }
+.rb-goals > ul { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 205px), 1fr)); gap: 10px; }
+.rb-choice { display: flex; flex-direction: column; gap: 7px; padding: 12px; border: 1px solid var(--line); border-radius: 12px; background: #F7FBF9; min-width: 0; overflow-wrap: anywhere; }
+.rb-choice.is-cand, .rb-choice.is-unknown { border-style: dashed; }
+.rb-choice.is-fixed, .rb-choice.is-done { border-color: var(--mint-strong); }
+.rx-card .rb-choice-goal { font-size: .82rem; font-weight: 700; color: var(--ink); }
+.rb-choice-memo { display: grid; gap: 3px; color: var(--soft-ink); font-size: .78rem; line-height: 1.45; }
+.rb-choice-memo li + li { border-top: 1px solid var(--line); padding-top: 3px; }
+@media (max-width: 600px) {
+  .rb-goals { padding: 12px 16px; }
+}

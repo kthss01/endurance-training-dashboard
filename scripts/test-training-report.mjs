@@ -130,13 +130,14 @@ const { BREVET_NOTES, BREVET_EARLY } = await import('../design/preview/preview-d
 const brevets = (body, today = '2026-12-23') => buildBrevets(buildSeason(body, today));
 const view = m => m.slots.map(s => [s.dist, s.main?.state ?? null, s.alts.length]);
 assert.equal(brevets(races.replace(/.*브레베.*\n/, '')), null); // 브레베가 없으면 구획을 만들지 않는다
-const pbp = brevets(BREVET_NOTES);
+const pbpOnly = BREVET_NOTES.replace(/^.*가상 가을 브레베 1000K.*\n/m, '');
+const pbp = brevets(pbpOnly);
 assert.deepEqual(view(pbp), [[200, 'done', 1], [300, 'fixed', 0], [400, 'plan', 0], [600, 'cand', 1]]);
 assert.deepEqual([pbp.done, pbp.set, pbp.mine, pbp.goal.state], [1, 3, '2027-01-30', 'cand']); // 후보는 일정 잡음으로 세지 않는다
-assert.deepEqual(pbp.rest.map(b => [b.kind, b.why]), [['permanent', '퍼머넌트 · 자격에 안 들어감'], ['brm', 'PBP 자격 기간 밖'], ['sr', 'SR-600 · 자격에 안 들어감'], ['brm', '날짜 미확인']]);
-assert.equal(brevets(BREVET_NOTES.replace('완주 11:42', '미완주')).done, 0);
-assert.equal(brevets(BREVET_NOTES.replace('• 상태: 완료\n• 결과: 완주 11:42', '• 상태: 확정')).done, 0); // 지난 브레베도 결과가 없으면 완주로 세지 않는다
-assert.equal(brevets(BREVET_NOTES.replace('같은 날 PBP 사전등록', '메모')).mine, null);
+assert.deepEqual(pbp.rest.map(b => [b.kind, b.why]), [['permanent', '퍼머넌트 · 자격에 안 들어감'], ['sr', 'SR-600 · 자격에 안 들어감'], ['brm', '날짜 미확인']]);
+assert.equal(brevets(pbpOnly.replace('완주 11:42', '미완주')).done, 0);
+assert.equal(brevets(pbpOnly.replace('• 상태: 완료\n• 결과: 완주 11:42', '• 상태: 확정')).done, 0); // 지난 브레베도 결과가 없으면 완주로 세지 않는다
+assert.equal(brevets(pbpOnly.replace('같은 날 PBP 사전등록', '메모')).mine, null);
 const swap = brevets('## 대회 예정\n• 2027-04-03 가상 A 브레베 400K\n• 2027-04-24 가상 B 브레베 400K\n• 2027-08-22~26 PBP 1200K');
 assert.deepEqual(swap.slots.map(s => [s.main?.dist ?? null, s.swap]), [[null, false], [400, true], [400, false], [null, false]]); // 남는 긴 BRM 하나로 빈 칸 하나만 채운다
 assert.deepEqual(view(brevets(BREVET_EARLY)), [[200, 'cand', 0], [300, null, 0], [400, 'cand', 0], [600, null, 0]]);
@@ -144,3 +145,37 @@ assert.deepEqual(pbp.slots[1].main.race.legs, [{ sport: 'bike', km: 300 }]);
 assert.equal(brevets('## 대회 후보\n• 미정 가상 브레베 200K 또는 300K').rest[0].dist, null); // 거리를 정하지 않은 후보
 assert.ok(brevetHTML(pbp).includes('내 사전등록') && !/undefined|NaN|null/.test(brevetHTML(pbp) + brevetHTML(brevets(BREVET_EARLY))));
 console.log('대회 구획 해석·합계 분리·다음 대회·브레베 자격 검사 통과');
+
+
+// 국내 1000K·1200K를 PBP 대신 선택할 수 있어도 달력상 SR은 독립적으로 평가한다.
+const multi = `${BREVET_NOTES}
+## 대회 2027-06-05~09 가상 초장거리 1200K LRM
+• 상태: 후보
+• 제한: 90시간
+• 접수: 미확인
+• 목표: 조건부 검토
+• 메모: 가상 자격 확인 및 다른 대회 조정 필요
+`;
+const bm = brevets(multi);
+assert.equal(bm.domestic, true);
+assert.deepEqual(bm.goals.map(b => [b.dist, b.kind, b.state]), [[1200, 'lrm', 'cand'], [1200, 'pbp', 'cand'], [1000, 'brm', 'cand']]);
+assert.equal(bm.done, 0); // 전년도 BRM은 올해 SR에 포함하지 않는다
+assert.equal(bm.pbp.done, 1); // PBP는 공식 자격 기간으로 별도 집계
+assert.ok(bm.slots.every(s => !s.main || s.main.dist < 1000)); // 초장거리 목표는 사전 SR 준비 칸에 넣지 않는다
+const html = brevetHTML(bm);
+assert.match(html, /SR · 초장거리 도전/);
+assert.match(html, /1200K/);
+assert.match(html, /1000K/);
+assert.match(html, /90시간/);
+assert.match(html, /PBP 등록 순서 \(참가 시\)/);
+assert.match(html, /접수 미확인/);
+assert.match(html, /조건부 검토/);
+assert.doesNotMatch(html, /undefined|NaN|null/);
+const domesticOnly = brevets(multi.replace(/^.*PBP 1200K.*\n/m, ''));
+assert.equal(domesticOnly.rule, null);
+assert.equal(domesticOnly.goals.length, 2);
+assert.doesNotMatch(brevetHTML(domesticOnly), /PBP 등록 순서/);
+const cancelled = brevets(multi.replace('• 상태: 후보\n• 제한: 90시간','• 상태: 취소\n• 제한: 90시간'));
+assert.equal(cancelled.goals.length, 2);
+assert.deepEqual(publicPeriods(sample + '\n' + multi), publicPeriods(sample));
+console.log('초장거리 목표 분기·후보 상태·별도 PBP 자격·공개 집계 불변 검사 통과');
